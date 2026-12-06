@@ -11,6 +11,19 @@ python run_toys.py --target ring
 python run_jets.py --n_jets 1
 ```
 
+For an NVIDIA GPU on Linux, install the matching CUDA 12 stack in one step:
+
+```bash
+python -m pip install -e ".[gpu]"
+```
+
+This installs CUDA runtime libraries through pip; a compatible NVIDIA driver
+must already be installed. The explicit CUDA plugin extra handles the
+JAX 0.5.3 dependency-metadata issue. Check GPU availability with
+`JAX_PLATFORMS=cuda python -c "import jax; print(jax.devices())"`.
+The scripts use the GPU automatically. Apple's Metal backend does not support
+the float64/complex128 arithmetic required by this code.
+
 The toy script compares both paths by default. Available targets are `ring`,
 `gaussian`, `imbalanced`, `moons`, `wavy`, and `all`. The physics script defaults
 to linear interpolation; `--path sincos` selects sine/cosine and `--path both`

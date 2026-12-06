@@ -15,6 +15,12 @@ dependencies = [
     "matplotlib>=3.7",
 ]
 
+[project.optional-dependencies]
+gpu = [
+    "jax[cuda12]==0.5.3",
+    "jax-cuda12-plugin[with-cuda]==0.5.3",
+]
+
 [tool.setuptools.packages.find]
 include = ["flow_cert", "flow_cert.*"]
 
