@@ -1,0 +1,23 @@
+{
+  "source": "../mcmc/ula_stein_evt_gen/ula_stein_evt_gen/cross_section",
+  "date": "2026-11-06",
+  "process": "u ubar -> Z + n gluons; both beam assignments",
+  "jet_counts": [
+    0,
+    1,
+    2
+  ],
+  "n_points_each": 16,
+  "numpy_random_seed": 20261106,
+  "point_generation": "uniform(0.05,0.95); last 2-jet point has coincident jet coordinates to test the delta-R cut",
+  "parameters": {
+    "sqrt_s": 13000.0,
+    "pt_cut": 20.0,
+    "y_cut": 5.0,
+    "deltar_cut": 0.4
+  },
+  "MADJAX_PRECISION": "float64",
+  "jax_enable_x64": true,
+  "sha256": "8b4f65ca98861d9a07f05c29f85bff6dc085ff37635f57b11181767f5aa02f0d",
+  "source_hashes": "flow_cert/cross_section/SOURCE_MANIFEST.json"
+}

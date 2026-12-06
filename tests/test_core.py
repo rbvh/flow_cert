@@ -1,0 +1,149 @@
+import math
+import unittest
+from unittest.mock import patch
+
+from flax import linen as nn
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from flow_cert.experiment import importance_statistics
+from flow_cert.flow import admissible, lipschitz_bound, minimum_steps, normal_log_prob, sample, step_counts, transform
+from flow_cert.model import VelocityMLP
+from flow_cert.paths import coefficients
+from flow_cert.targets import Gaussian, TOY_NAMES, toy_target
+from flow_cert.train import draw_batch, loss, train
+
+
+class Affine(nn.Module):
+    dim: int = 2
+
+    @nn.compact
+    def __call__(self, x, t):
+        return nn.Dense(self.dim, name="spatial_0", dtype=jnp.float64, param_dtype=jnp.float64)(x)
+
+
+class CoreTests(unittest.TestCase):
+    def test_adaptive_counts_and_strict_boundary(self):
+        self.assertFalse(admissible(10., 10))
+        self.assertEqual(minimum_steps(10.), 11)
+        for bound in (0., .1, 4.9, 10., 49.5, 58.2, 101.3):
+            anchor, counts = step_counts(bound)
+            first = counts[0]
+            self.assertGreater(first, bound)
+            self.assertEqual(first, minimum_steps(bound))
+            self.assertEqual(anchor % (5 if first < 50 else 10), 0)
+            self.assertEqual(counts[-1], 8*anchor)
+            self.assertTrue(all(admissible(bound, n) for n in counts))
+        with self.assertRaises(ValueError):
+            minimum_steps(math.inf)
+
+    def test_path_endpoints_and_derivatives(self):
+        for path in ("linear", "sincos"):
+            a, b, _, _ = coefficients(jnp.array([0., 1.]), path)
+            np.testing.assert_allclose(a, [1, 0], atol=1e-15)
+            np.testing.assert_allclose(b, [0, 1], atol=1e-15)
+            for t in (.1, .5, .9):
+                _, _, da, db = coefficients(t, path)
+                actual = jax.jacfwd(lambda t: jnp.array(coefficients(t, path)[:2]))(t)
+                np.testing.assert_allclose(actual, [da, db], atol=1e-14)
+
+    def test_discrete_density_and_analytic_inverse(self):
+        model = Affine()
+        matrix = np.array([[.3, .1], [-.2, .25]])
+        bias = np.array([.2, -.3])
+        params = {"params": {"spatial_0": {"kernel": jnp.asarray(matrix.T), "bias": jnp.asarray(bias)}}}
+        z = jax.random.normal(jax.random.PRNGKey(1), (128, 2))
+        x, log_q, valid = transform(model, params, z, 16)
+        total, shift = np.eye(2), np.zeros(2)
+        for h in np.diff(np.linspace(0., 1., 17)):
+            update = np.eye(2)+h*matrix
+            total, shift = update@total, update@shift+h*bias
+        recovered = np.linalg.solve(total, (np.asarray(x)-shift).T).T
+        expected = normal_log_prob(jnp.asarray(recovered))-np.linalg.slogdet(total)[1]
+        self.assertTrue(bool(valid))
+        np.testing.assert_allclose(recovered, z, atol=2e-14)
+        np.testing.assert_allclose(log_q, expected, atol=2e-14)
+        np.testing.assert_allclose(x, np.asarray(z)@total.T+shift, atol=2e-14)
+        bad = {"params": {"spatial_0": {"kernel": jnp.eye(2)*2, "bias": jnp.zeros(2)}}}
+        with self.assertRaises(ValueError):
+            sample(model, bad, jax.random.PRNGKey(2), 4, 1)
+
+    def test_network_bound_ignores_time_only_weights(self):
+        model = VelocityMLP(hidden_size=8)
+        params = model.init(jax.random.PRNGKey(3), jnp.zeros(2), 0.)
+        bound = lipschitz_bound(params)
+        for name in params["params"]:
+            if name.startswith("time_"):
+                params["params"][name]["kernel"] *= 100
+        self.assertEqual(bound, lipschitz_bound(params))
+        x = jax.random.normal(jax.random.PRNGKey(4), (64, 2))
+        for t in (0., .4, 1.):
+            jac = jax.vmap(jax.jacfwd(lambda x: model.apply(params, x, t)))(x)
+            self.assertLessEqual(float(jnp.linalg.norm(jac, ord=2, axis=(-2, -1)).max()), bound+1e-12)
+
+    def test_importance_weighted_loss_has_target_gradient(self):
+        model = Affine(dim=1)
+        params = {"params": {"spatial_0": {"kernel": jnp.zeros((1, 1)), "bias": jnp.array([.3])}}}
+        x1 = jnp.array([[0.], [0.], [0.], [2.]])
+        weights = jnp.array([2/3]*3+[2.])
+        x0, t = jnp.zeros_like(x1), jnp.ones(4)*.5
+        value, grad = jax.value_and_grad(lambda p: loss(model, p, x0, x1, t, weights, "linear"))(params)
+        self.assertAlmostEqual(float(value), .5*(.3**2+(.3-2)**2))
+        self.assertAlmostEqual(float(grad['params']['spatial_0']['bias'][0]), 2*(.3-1))
+        np.testing.assert_array_equal(jax.grad(lambda w: loss(model, params, x0, x1, t, w, "linear"))(weights), jnp.zeros(4))
+
+    def test_streaming_refresh_and_fresh_data(self):
+        class DensityOnly:
+            dim = 2
+            log_prob = staticmethod(normal_log_prob)
+            def sample(self, *args):
+                raise AssertionError("Training must only evaluate the target density.")
+        model = VelocityMLP(hidden_size=4, num_hidden_layers=1)
+        params = model.init(jax.random.PRNGKey(5), jnp.zeros(2), 0.)
+        proposals, keys = [], []
+        def draw(*args):
+            proposals.append(args[1]); keys.append(np.asarray(args[3]).tobytes())
+            return draw_batch(*args)
+        with patch('flow_cert.train.draw_batch', side_effect=draw):
+            params, info = train(model, params, DensityOnly(), jax.random.PRNGKey(6),
+                                 batch_size=16, max_updates=101, status_fn=None)
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertTrue(all(p is None for p in proposals[:101]))
+        self.assertIsNotNone(proposals[101])
+        self.assertEqual(info['target_evaluations'], 102*16)
+        self.assertEqual(info['updates'], 101)
+        self.assertEqual(info['stop_reason'], 'max_updates')
+        self.assertTrue(math.isfinite(lipschitz_bound(params)))
+
+    def test_plateau_stops_and_restores_best_window(self):
+        model = VelocityMLP(hidden_size=4, num_hidden_layers=1)
+        params = model.init(jax.random.PRNGKey(7), jnp.zeros(2), 0.)
+        with patch('flow_cert.train.draw_batch', return_value=(jnp.zeros((2, 2)), jnp.zeros(2))), \
+                patch('flow_cert.train.loss', return_value=jnp.asarray(1.)):
+            fitted, info = train(model, params, Gaussian(), jax.random.PRNGKey(8), batch_size=2,
+                            max_updates=1000, status_fn=None)
+        self.assertEqual(info['updates'], 600)
+        self.assertEqual(info['best_update'], 100)
+        self.assertEqual(info['stop_reason'], 'loss_plateau')
+        for original, restored in zip(jax.tree.leaves(params), jax.tree.leaves(fitted)):
+            np.testing.assert_allclose(restored, np.asarray(original)*(1-1e-3*1e-4)**100, rtol=1e-13, atol=1e-15)
+
+    def test_efficiency_includes_rejected_trials_and_is_scale_invariant(self):
+        weights = np.array([100.]+[1.]*900+[0.]*99)
+        with np.errstate(divide='ignore'):
+            lw = np.log(weights)
+        stats = importance_statistics(lw)
+        self.assertAlmostEqual(stats['epsilon']['0.0'], .01)
+        self.assertAlmostEqual(stats['epsilon']['0.001'], .01)
+        self.assertAlmostEqual(stats['positive_fraction'], .901)
+        for tail, value in stats['epsilon'].items():
+            self.assertAlmostEqual(importance_statistics(lw+1000)['epsilon'][tail], value)
+        self.assertEqual(importance_statistics(np.full(8, -np.inf))['epsilon']['0.0'], 0.)
+
+    def test_toy_densities_and_batched_samplers(self):
+        for name in TOY_NAMES:
+            target = toy_target(name)
+            x = target.sample(jax.random.PRNGKey(9), 128)
+            self.assertEqual(x.shape, (128, 2))
+            self.assertTrue(bool(jnp.isfinite(target.log_prob(x)).all()))

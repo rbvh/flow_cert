@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flow-cert"
+version = "0.1.0"
+description = "Streaming flow matching for toy and Z+gluons event proposals."
+requires-python = ">=3.10"
+dependencies = [
+    "jax==0.5.3",
+    "flax==0.10.6",
+    "optax==0.2.5",
+    "numpy>=1.25",
+    "matplotlib>=3.7",
+]
+
+[tool.setuptools.packages.find]
+include = ["flow_cert", "flow_cert.*"]
+
+[tool.setuptools.package-data]
+"flow_cert.cross_section" = ["lhapdf/*.dat", "lhapdf/*.info", "*.md", "*.txt", "*.json"]
