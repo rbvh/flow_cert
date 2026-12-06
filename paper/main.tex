@@ -208,7 +208,12 @@ Training proposals use $A$ steps. The inference scan starts at $N=1$ and
 advances by a fixed integer increment $\Delta N$, defaulting to $A/4$ rounded
 up to the next value of the form $1,2,5$ times a power of ten. It additionally
 includes $M$ and the final cap. Both the increment and cap can be overridden;
-the default cap is $32A$. Thus the scan includes probes below the sufficient
+the default cap is
+\begin{equation}
+ N_{\max}=5\Delta N\max\!\left(1,\left\lceil B_\theta/\Delta N\right\rceil\right).
+\end{equation}
+Thus we round the bound up to the increment before multiplying by five.
+The scan includes probes below the sufficient
 cutoff and adapts its scale to the fitted model's bound.
 
 Three independent surveys use common Gaussian latent draws across counts

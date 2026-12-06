@@ -43,7 +43,7 @@ def add_arguments(parser, default_path):
     parser.add_argument("--max_updates", type=integer, default=10000)
     parser.add_argument("--n_samples", type=integer, default=4096, help="Samples per inference count and independent survey (three surveys); e.g. 1e6.")
     parser.add_argument("--step_increment", type=integer, help="Fixed increment in inference counts; default scales with the bound.")
-    parser.add_argument("--max_inference_steps", type=integer, help="Scan safety cap; default is 32 times the rounded bound anchor.")
+    parser.add_argument("--max_inference_steps", type=integer, help="Scan safety cap; default is 5 times the bound rounded up to the step increment.")
     parser.add_argument("--out_dir", type=Path)
 
 

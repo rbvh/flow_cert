@@ -68,7 +68,7 @@ numbers; fractional counts are rejected.
 | `--max_updates` | 10000 | Maximum training updates |
 | `--n_samples` | 4096 | Points per inference count and survey; three surveys |
 | `--step_increment` | automatic | Fixed increment in inference step count |
-| `--max_inference_steps` | 32 × anchor | Safety cap if the efficiency does not plateau |
+| `--max_inference_steps` | 5 × rounded bound | Safety cap; round B up to the step increment first |
 | `--out_dir` | automatic | Output directory |
 
 ## Jet process
@@ -106,16 +106,18 @@ The anchor A rounds the smallest admissible integer M up to a multiple of 5
 when M<50, otherwise 10. The default increment is A/4 rounded up to a simple
 1/2/5 × power-of-ten value. The scan starts at N=1 and then uses fixed increments
 in **step count**, with the first certified count and the final cap also included.
-For example, B=17.03 gives A=20 and increment 5: counts 1, 5, 10, 15, 18, 20,
-25, 30, ... . Override this with `--step_increment 5` and, optionally,
-`--max_inference_steps 1000`.
+The default cap is five times B rounded up to the increment, with at least one
+increment used when B=0. For example, B=17.03 gives A=20 and increment 5:
+round B up to 20, then cap at 100. Counts are 1, 5, 10, 15, 18, 20, 25, ...,
+100, unless the plateau test stops earlier. Override the increment with
+`--step_increment 5` or the cap with `--max_inference_steps 100`.
 
 After reaching 4A, the scan tests whether all three certified efficiency curves
 have flattened over a full doubling in N. Changes must be within both 1%
 relative and 0.5 percentage points, including a two-standard-error allowance
 on paired survey differences. Three consecutive successful checks stop the
 scan. Large uncertainty and all-zero weights prevent this stopping test from
-passing. Otherwise the scan reaches its cap, by default 32A. The summary records
+passing. Otherwise the scan reaches its cap. The summary records
 which condition stopped it. This is a practical plateau heuristic, not a
 guarantee of asymptotic convergence.
 

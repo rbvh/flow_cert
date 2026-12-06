@@ -72,7 +72,7 @@ class ScanTests(unittest.TestCase):
         self.assertGreater(true_q_at_zero, float(jnp.exp(branch_log_q[0])))
 
     def test_scan_marks_failed_and_uncertified_points_and_stops_at_plateau(self):
-        args = SimpleNamespace(step_increment=5, max_inference_steps=1000,
+        args = SimpleNamespace(step_increment=5, max_inference_steps=None,
                                n_samples=4, batch_size=4, seed=0)
         calls = []
 
@@ -90,6 +90,7 @@ class ScanTests(unittest.TestCase):
             self.assertEqual(result['points'][0]['status'], 'invalid_sampled_map')
             self.assertIsNone(result['points'][0]['efficiency'])
             self.assertEqual(result['scan_stop_reason'], 'efficiency_plateau')
+            self.assertEqual(result['max_inference_steps'], 100)
             self.assertEqual(result['points'][-1]['n_steps'], 90)
             self.assertEqual(result['sample_steps'], 90)
             self.assertTrue(all(exploratory == (n <= 17.03) for n, exploratory in calls))

@@ -8,7 +8,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from flow_cert.experiment import importance_statistics
-from flow_cert.flow import InvalidResidualMap, admissible, lipschitz_bound, minimum_steps, normal_log_prob, sample, step_counts, transform
+from flow_cert.flow import InvalidResidualMap, admissible, lipschitz_bound, minimum_steps, normal_log_prob, sample, scan_increment, step_counts, transform
 from flow_cert.model import VelocityMLP
 from flow_cert.paths import coefficients
 from flow_cert.targets import Gaussian, TOY_NAMES, toy_target
@@ -35,11 +35,16 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(anchor % (5 if first < 50 else 10), 0)
             self.assertEqual(counts[0], 1)
             self.assertIn(first, counts)
-            self.assertEqual(counts[-1], 32*anchor)
+            increment = scan_increment(anchor)
+            self.assertEqual(counts[-1], 5*increment*max(1, math.ceil(bound/increment)))
             self.assertTrue(any(admissible(bound, n) for n in counts))
             if bound >= 1:
                 self.assertTrue(any(not admissible(bound, n) for n in counts))
         self.assertEqual(step_counts(17.03, increment=5, max_steps=30)[1], [1, 5, 10, 15, 18, 20, 25, 30])
+        self.assertEqual(step_counts(17.03, increment=5)[1][-1], 100)
+        self.assertEqual(step_counts(20., increment=5)[1][-1], 100)
+        self.assertEqual(step_counts(17.03, increment=10)[1][-1], 100)
+        self.assertEqual(step_counts(0., increment=5)[1][-1], 25)
         with self.assertRaises(ValueError):
             minimum_steps(math.inf)
 

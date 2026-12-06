@@ -56,8 +56,12 @@ def step_counts(bound, increment=None, max_steps=None):
     """Fixed increments, including N=1 and the first certified count."""
     anchor = step_anchor(bound)
     increment = scan_increment(anchor) if increment is None else increment
-    max_steps = 32*anchor if max_steps is None else max_steps
-    if not isinstance(increment, int) or increment < 1 or not isinstance(max_steps, int) or max_steps < 1:
+    if not isinstance(increment, int) or increment < 1:
+        raise ValueError("Scan increment must be a positive integer.")
+    if max_steps is None:
+        rounded_bound = increment*max(1, math.ceil(bound/increment))
+        max_steps = 5*rounded_bound
+    if not isinstance(max_steps, int) or max_steps < 1:
         raise ValueError("Scan increment and maximum step count must be positive integers.")
     first = minimum_steps(bound)
     counts = sorted({1, max_steps, *range(increment, max_steps+1, increment),
