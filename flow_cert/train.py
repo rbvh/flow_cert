@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 
-from flow_cert.flow import normal_log_prob, sample, lipschitz_bound, step_counts
+from flow_cert.flow import normal_log_prob, sample, lipschitz_bound, step_anchor
 from flow_cert.paths import coefficients
 
 
@@ -90,7 +90,7 @@ def train(model, params, target, rng, path="linear", batch_size=512,
             continue
         mean_loss = float(np.mean(window_loss))
         bound = lipschitz_bound(params)
-        n_steps = step_counts(bound)[0]
+        n_steps = step_anchor(bound)
         history.append({"update": step, "loss": mean_loss, "bound": bound,
                         "proposal_steps": n_steps, "positive_targets": window_positive})
         if window_positive:

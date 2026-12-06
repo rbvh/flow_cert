@@ -26,7 +26,7 @@ def lipschitz_bound(params):
 def admissible(bound, n_steps):
     if not math.isfinite(bound) or bound < 0 or not isinstance(n_steps, int) or n_steps < 1:
         return False
-    return bool(np.max(np.diff(np.linspace(0., 1., n_steps+1)))*bound < 1.)
+    return bool((1./n_steps)*bound < 1.)
 
 
 def minimum_steps(bound):
@@ -38,43 +38,74 @@ def minimum_steps(bound):
     return n
 
 
-def step_counts(bound):
-    """First certified count, then a rounded anchor and multiples up to 8x."""
+def step_anchor(bound):
     first = minimum_steps(bound)
     quantum = 5 if first < 50 else 10
-    anchor = quantum*math.ceil(first/quantum)
-    counts = sorted({first, *[max(first, quantum*math.ceil(anchor*factor/quantum))
-                              for factor in (1., 1.25, 1.5, 2., 3., 4., 6., 8.)]})
+    return quantum*math.ceil(first/quantum)
+
+
+def scan_increment(anchor):
+    """Round roughly a quarter of the anchor to a simple 1/2/5 increment."""
+    target = max(1., anchor/4)
+    scale = 10**math.floor(math.log10(target))
+    return int(next(factor for factor in (1, 2, 5, 10) if factor*scale >= target)*scale)
+
+
+def step_counts(bound, increment=None, max_steps=None):
+    """Fixed increments, including N=1 and the first certified count."""
+    anchor = step_anchor(bound)
+    increment = scan_increment(anchor) if increment is None else increment
+    max_steps = 32*anchor if max_steps is None else max_steps
+    if not isinstance(increment, int) or increment < 1 or not isinstance(max_steps, int) or max_steps < 1:
+        raise ValueError("Scan increment and maximum step count must be positive integers.")
+    first = minimum_steps(bound)
+    counts = sorted({1, max_steps, *range(increment, max_steps+1, increment),
+                     *([first] if first <= max_steps else [])})
     return anchor, counts
 
 
-@partial(jax.jit, static_argnames=("model", "n_steps"))
-def transform(model, params, z, n_steps):
-    """Pure kernel. The public sampler checks the bound before execution."""
-    times = jnp.asarray(np.linspace(0., 1., n_steps+1))
-
-    def step(state, interval):
+@partial(jax.jit, static_argnames=("model",))
+def _transform(model, params, z, n_steps, h):
+    # A dynamic loop bound lets different inference counts share compilation.
+    def step(k, state):
         x, log_q, valid = state
-        s, t = interval
-        h = t-s
+        s = k*h
         jac = jax.vmap(jax.jacfwd(lambda x: model.apply(params, x, s)))(x)
         sign, logdet = jnp.linalg.slogdet(jnp.eye(model.dim)+h*jac)
         y = x+h*model.apply(params, x, s)
         valid &= jnp.all(sign > 0) & jnp.all(jnp.isfinite(logdet)) & jnp.all(jnp.isfinite(y))
-        return (y, log_q-logdet, valid), None
+        return y, log_q-logdet, valid
 
-    result, _ = jax.lax.scan(step, (z, normal_log_prob(z), True), (times[:-1], times[1:]))
-    return result
+    return jax.lax.fori_loop(0, n_steps, step, (z, normal_log_prob(z), True))
 
 
-def sample(model, params, rng, n, n_steps):
+def transform(model, params, z, n_steps):
+    """Pure forward map; use the same float64 h as the admission check."""
+    if not isinstance(n_steps, int) or n_steps < 1:
+        raise ValueError("Step count must be a positive integer.")
+    return _transform(model, params, z, n_steps, np.float64(1./n_steps))
+
+
+class InvalidResidualMap(RuntimeError):
+    """A sampled residual update failed its sign/finiteness checks."""
+
+
+def sample(model, params, rng, n, n_steps, *, allow_uncertified=False):
+    """Forward samples and determinant expressions.
+
+    With allow_uncertified=True, the returned expression is only a single-
+    branch heuristic: positive sampled determinants do not prove injectivity.
+    Training always uses the certified default.
+    """
     bound = lipschitz_bound(params)
-    if not admissible(bound, n_steps):
+    if not isinstance(n_steps, int) or n_steps < 1:
+        raise ValueError("Step count must be a positive integer.")
+    if not allow_uncertified and not admissible(bound, n_steps):
         raise ValueError(f"Uncertified step count: need N > B={bound:.6g}.")
     if n < 1:
         raise ValueError("Sample size must be positive.")
     z = jax.random.normal(rng, (n, model.dim), dtype=jnp.float64)
     x, log_q, valid = transform(model, params, z, n_steps)
     if not bool(valid):
-        raise RuntimeError("Nonpositive determinant or nonfinite residual map.")
+        raise InvalidResidualMap("Nonpositive determinant or nonfinite residual map on sampled points.")
     return x, log_q

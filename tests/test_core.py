@@ -8,7 +8,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from flow_cert.experiment import importance_statistics
-from flow_cert.flow import admissible, lipschitz_bound, minimum_steps, normal_log_prob, sample, step_counts, transform
+from flow_cert.flow import InvalidResidualMap, admissible, lipschitz_bound, minimum_steps, normal_log_prob, sample, step_counts, transform
 from flow_cert.model import VelocityMLP
 from flow_cert.paths import coefficients
 from flow_cert.targets import Gaussian, TOY_NAMES, toy_target
@@ -29,12 +29,17 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(minimum_steps(10.), 11)
         for bound in (0., .1, 4.9, 10., 49.5, 58.2, 101.3):
             anchor, counts = step_counts(bound)
-            first = counts[0]
+            first = minimum_steps(bound)
             self.assertGreater(first, bound)
             self.assertEqual(first, minimum_steps(bound))
             self.assertEqual(anchor % (5 if first < 50 else 10), 0)
-            self.assertEqual(counts[-1], 8*anchor)
-            self.assertTrue(all(admissible(bound, n) for n in counts))
+            self.assertEqual(counts[0], 1)
+            self.assertIn(first, counts)
+            self.assertEqual(counts[-1], 32*anchor)
+            self.assertTrue(any(admissible(bound, n) for n in counts))
+            if bound >= 1:
+                self.assertTrue(any(not admissible(bound, n) for n in counts))
+        self.assertEqual(step_counts(17.03, increment=5, max_steps=30)[1], [1, 5, 10, 15, 18, 20, 25, 30])
         with self.assertRaises(ValueError):
             minimum_steps(math.inf)
 
@@ -54,20 +59,29 @@ class CoreTests(unittest.TestCase):
         bias = np.array([.2, -.3])
         params = {"params": {"spatial_0": {"kernel": jnp.asarray(matrix.T), "bias": jnp.asarray(bias)}}}
         z = jax.random.normal(jax.random.PRNGKey(1), (128, 2))
-        x, log_q, valid = transform(model, params, z, 16)
-        total, shift = np.eye(2), np.zeros(2)
-        for h in np.diff(np.linspace(0., 1., 17)):
-            update = np.eye(2)+h*matrix
-            total, shift = update@total, update@shift+h*bias
-        recovered = np.linalg.solve(total, (np.asarray(x)-shift).T).T
-        expected = normal_log_prob(jnp.asarray(recovered))-np.linalg.slogdet(total)[1]
-        self.assertTrue(bool(valid))
-        np.testing.assert_allclose(recovered, z, atol=2e-14)
-        np.testing.assert_allclose(log_q, expected, atol=2e-14)
-        np.testing.assert_allclose(x, np.asarray(z)@total.T+shift, atol=2e-14)
+        for n_steps in (7, 16):
+            x, log_q, valid = transform(model, params, z, n_steps)
+            total, shift = np.eye(2), np.zeros(2)
+            h = 1./n_steps
+            for _ in range(n_steps):
+                update = np.eye(2)+h*matrix
+                total, shift = update@total, update@shift+h*bias
+            recovered = np.linalg.solve(total, (np.asarray(x)-shift).T).T
+            expected = normal_log_prob(jnp.asarray(recovered))-np.linalg.slogdet(total)[1]
+            self.assertTrue(bool(valid))
+            np.testing.assert_allclose(recovered, z, atol=2e-14)
+            np.testing.assert_allclose(log_q, expected, atol=2e-14)
+            np.testing.assert_allclose(x, np.asarray(z)@total.T+shift, atol=2e-14)
         bad = {"params": {"spatial_0": {"kernel": jnp.eye(2)*2, "bias": jnp.zeros(2)}}}
         with self.assertRaises(ValueError):
             sample(model, bad, jax.random.PRNGKey(2), 4, 1)
+        # A noncontractive affine map can still be invertible. Exploration is
+        # explicitly opt-in and does not change the default admission rule.
+        x, log_q = sample(model, bad, jax.random.PRNGKey(2), 4, 1, allow_uncertified=True)
+        self.assertTrue(bool(jnp.isfinite(log_q).all()))
+        singular = {"params": {"spatial_0": {"kernel": -jnp.eye(2), "bias": jnp.zeros(2)}}}
+        with self.assertRaises(InvalidResidualMap):
+            sample(model, singular, jax.random.PRNGKey(2), 4, 1, allow_uncertified=True)
 
     def test_network_bound_ignores_time_only_weights(self):
         model = VelocityMLP(hidden_size=8)

@@ -12,7 +12,7 @@
 \newcommand{\norm}[1]{\left\lVert#1\right\rVert}
 \title{Streaming Flow Matching for Event Proposals\\with Invertible Residual Sampling Maps}
 \author{}
-\date{Research draft --- 15 November 2026}
+\date{Research draft --- 6 December 2026}
 
 \begin{document}
 \maketitle
@@ -120,9 +120,10 @@ two hidden layers of 64 units.
 \section{Invertible residual maps and their densities}
 On a uniform grid $t_k=k/N$, define
 \begin{equation}
- x_{k+1}=F_k(x_k)=x_k+h_kv_\theta(x_k,t_k),\qquad h_k=t_{k+1}-t_k.
+ x_{k+1}=F_k(x_k)=x_k+h_kv_\theta(x_k,t_k),\qquad h_k=1/N.
 \end{equation}
-Actual float64 grid spacings must satisfy $h_kB_\theta<1$.
+The implementation uses a constant float64 step size, shared by the forward
+map and admission check, and requires $h_kB_\theta<1$.
 There is no configurable contraction-margin parameter.
 
 \begin{proposition}
@@ -155,8 +156,13 @@ checks finite outputs and positive determinant signs. Training and evaluation
 use no numerical inverse. Tests include an affine map with an analytic inverse.
 These identities concern real-valued maps; finite precision introduces
 numerical error. Failure of the sufficient bound does not prove that a larger
-step is noninvertible, but such counts receive no efficiency estimate. A
-positive determinant at sampled points alone would not prove global injectivity.
+step is noninvertible. Below the sufficient cutoff we also evaluate the same
+determinant expression as an explicitly uncertified diagnostic. It follows
+one sampled branch and can omit other preimages, so it need not be the
+generated density. Positive determinants at sampled points alone do not
+prove global injectivity. If any sampled determinant/finiteness check fails,
+the entire count is marked as failed without reporting a conditional efficiency.
+Training proposals and exported events always use certified counts.
 
 \section{Targets and physics coordinates}
 The toy script retains the eight-mode ring, a rotated anisotropic Gaussian,
@@ -189,14 +195,17 @@ log weights and four-momenta.
 
 \section{Adaptive step scan and output}
 For an ideal uniform grid, admissibility is $N>B_\theta$. Start at
-$M=\max(1,\lfloor B_\theta\rfloor+1)$ and increase it if rounded spacings
+$M=\max(1,\lfloor B_\theta\rfloor+1)$ and increase it if floating-point arithmetic
 require this. Set $q=5$ when $M<50$, otherwise $q=10$, and choose
 \begin{equation}
  A=q\lceil M/q\rceil.
 \end{equation}
-The scan includes $M$ and rounded multiples of $A$ with factors
-$1,1.25,1.5,2,3,4,6,8$. Training proposals use $A$ steps. Thus the scan
-adapts to each fitted model's bound rather than a fixed jet-independent budget.
+Training proposals use $A$ steps. The inference scan starts at $N=1$ and
+advances by a fixed integer increment $\Delta N$, defaulting to $A/4$ rounded
+up to the next value of the form $1,2,5$ times a power of ten. It additionally
+includes $M$ and the final cap. Both the increment and cap can be overridden;
+the default cap is $32A$. Thus the scan includes probes below the sufficient
+cutoff and adapts its scale to the fitted model's bound.
 
 Three independent surveys use common Gaussian latent draws across counts
 and paths. Each survey contains a configurable number of proposals.
@@ -211,16 +220,33 @@ acceptance fraction when overweights are allowed. Finite surveys provide no
 global rejection envelope: exported events are weighted proposals, not a
 claimed exact unweighted sample.
 
+After reaching $N\geq4A$, a stopping heuristic examines certified counts over
+at least a doubling in $N$. For every tail allowance, the range of the survey
+means must be at most $\min(0.005,0.01\widehat\epsilon_a(N))$. For each earlier
+point in the window, the absolute mean paired difference from the latest
+point plus twice its standard error must also fit within this tolerance.
+At least four certified points and positive means are required. Three
+consecutive successful checks stop the scan; otherwise it reaches the cap.
+Large uncertainty prevents stopping. This heuristic does not establish an
+asymptotic plateau, and the stopping reason is recorded explicitly.
+
 The final plot shows mean efficiency and standard error over the three
 surveys, conditional on the frozen model. Dashed lines mark $N=B_\theta$;
-shading marks uncertified counts. PNG/PDF plots, data and model checkpoints
-are saved. Matching checkpoints and surveys can be reused. Increasing $N$
+shading marks uncertified counts. Hollow markers and dashed connecting curves
+show uncertified single-branch estimates; crosses indicate failed sampled
+checks, not zero efficiency. Only certified estimates enter the stopping rule.
+The first survey at the last successful certified count supplies exported
+events. PNG/PDF plots, data and model checkpoints
+are saved. Rerunning replaces the previous generated results in the chosen
+experiment directory. Increasing $N$
 changes the discrete proposal, so efficiency need not increase monotonically.
 
 \paragraph{Validation.}
 Tests cover strict admission, rounded anchors, interpolation derivatives,
 the spatial bound, streaming refresh and plateau stopping, weighted gradients,
 affine-map densities and analytic inversion, zero-weight statistics,
+scan stopping under drift and survey uncertainty, failed probes, and a folding
+counterexample with positive sampled Jacobians but multiple preimages,
 phase-space momentum conservation, and parity with saved matrix-element/PDF
 references for zero, one and two gluons. Both entry scripts are exercised
 with short training budgets. These checks establish consistency, not a

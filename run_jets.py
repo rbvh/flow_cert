@@ -3,12 +3,12 @@ import argparse
 from pathlib import Path
 
 from flow_cert.cross_section.target import ZJets
-from flow_cert.experiment import add_arguments, run_experiment
+from flow_cert.experiment import add_arguments, integer, run_experiment
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--n_jets", type=int, choices=range(6), default=1)
+    parser.add_argument("--n_jets", type=integer, choices=range(6), default=1)
     parser.add_argument("--sqrt_s", type=float, default=13000., help="Hadronic collision energy in GeV.")
     parser.add_argument("--pt_cut", type=float, default=20., help="Minimum gluon transverse momentum in GeV.")
     parser.add_argument("--y_cut", type=float, default=5., help="Maximum absolute rapidity.")
