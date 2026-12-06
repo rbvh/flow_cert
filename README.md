@@ -21,8 +21,10 @@ This installs CUDA runtime libraries through pip; a compatible NVIDIA driver
 must already be installed. The explicit CUDA plugin extra handles the
 JAX 0.5.3 dependency-metadata issue. Check GPU availability with
 `JAX_PLATFORMS=cuda python -c "import jax; print(jax.devices())"`.
-The scripts use the GPU automatically. Apple's Metal backend does not support
-the float64/complex128 arithmetic required by this code.
+The scripts use the GPU automatically. Flow parameters, training, Jacobians,
+spatial bounds and physics calculations use float32 (complex64 for amplitudes).
+Matrix products request full float32 precision. Apple's Metal backend is not
+part of this installation.
 
 The toy script compares both paths by default. Available targets are `ring`,
 `gaussian`, `imbalanced`, `moons`, `wavy`, and `all`. The physics script defaults
@@ -84,6 +86,10 @@ The on-shell Z mass is 91.1876 GeV. No PDF downloads or external generator are
 needed. Required bundled-source notices are in
 [THIRD_PARTY_LICENSES.md](flow_cert/cross_section/THIRD_PARTY_LICENSES.md).
 
+Physics evaluations use chunks of up to 2048 events; smaller batches are
+evaluated directly without padding to that size. The matrix element is only
+evaluated, with no differentiation through it.
+
 Flow coordinates z map to phase-space random numbers r=Phi(z), using the
 Gaussian CDF. The complete CDF Jacobian is included in the target and proposal
 density conversions. Trials failing cuts retain zero weight. Cube boundaries
@@ -93,7 +99,7 @@ caused by CDF rounding are assigned zero target density without clipping.
 
 The global spatial bound is the product B of spatial matrix spectral norms.
 For uniform Euler steps, **N > B** is the sufficient invertibility condition;
-the actual float64 step size is checked as well. No `rho` parameter is needed.
+the actual float32 step size is checked as well. No `rho` parameter is needed.
 The network and time-conditioning weights are frozen during each scan.
 
 The anchor A rounds the smallest admissible integer M up to a multiple of 5
@@ -165,7 +171,9 @@ weights including zero-weight trials, strict step admission, affine-map
 densities and analytic inversion, and physics parity/conservation checks.
 Scan tests cover plateau detection, uncertainty, failed probes, and a folding
 counterexample to interpreting positive sampled Jacobians as a density proof.
-Bounds and determinants use ordinary float64 arithmetic without verified
+Physics parity is checked against the retained float64 references with a 0.1%
+relative tolerance and identical cut decisions on those reference points.
+Bounds and determinants use ordinary float32 arithmetic without verified
 rounding guarantees. The spectral product is a sufficient upper bound;
 failure of its test does not establish that a step is noninvertible.
 

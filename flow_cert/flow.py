@@ -12,12 +12,13 @@ def normal_log_prob(x):
 
 
 def lipschitz_bound(params):
-    """Product of spatial spectral norms; float64 SVD, without verified rounding."""
+    """Product of spatial spectral norms; float32 SVD, without verified rounding."""
     layers = params["params"]
     weights = [layers[f"spatial_{i}"]["kernel"] for i in range(sum(k.startswith("spatial_") for k in layers))]
-    if not weights or any(np.asarray(w).dtype != np.float64 or not np.isfinite(w).all() for w in jax.tree.leaves(params)):
-        raise ValueError("Need finite float64 model parameters.")
-    bound = math.prod(float(np.linalg.norm(w, ord=2)) for w in weights)
+    if not weights or any(np.asarray(w).dtype != np.float32 or not np.isfinite(w).all() for w in jax.tree.leaves(params)):
+        raise ValueError("Need finite float32 model parameters.")
+    norms = np.array([np.linalg.norm(w, ord=2) for w in weights], dtype=np.float32)
+    bound = float(np.prod(norms, dtype=np.float32))
     if not math.isfinite(bound):
         raise ValueError("Nonfinite Lipschitz bound.")
     return bound
@@ -26,7 +27,7 @@ def lipschitz_bound(params):
 def admissible(bound, n_steps):
     if not math.isfinite(bound) or bound < 0 or not isinstance(n_steps, int) or n_steps < 1:
         return False
-    return bool((1./n_steps)*bound < 1.)
+    return bool(np.float32(1./n_steps)*np.float32(bound) < np.float32(1.))
 
 
 def minimum_steps(bound):
@@ -80,10 +81,10 @@ def _transform(model, params, z, n_steps, h):
 
 
 def transform(model, params, z, n_steps):
-    """Pure forward map; use the same float64 h as the admission check."""
+    """Pure forward map; use the same float32 h as the admission check."""
     if not isinstance(n_steps, int) or n_steps < 1:
         raise ValueError("Step count must be a positive integer.")
-    return _transform(model, params, z, n_steps, np.float64(1./n_steps))
+    return _transform(model, params, z, n_steps, np.float32(1./n_steps))
 
 
 class InvalidResidualMap(RuntimeError):
@@ -104,7 +105,7 @@ def sample(model, params, rng, n, n_steps, *, allow_uncertified=False):
         raise ValueError(f"Uncertified step count: need N > B={bound:.6g}.")
     if n < 1:
         raise ValueError("Sample size must be positive.")
-    z = jax.random.normal(rng, (n, model.dim), dtype=jnp.float64)
+    z = jax.random.normal(rng, (n, model.dim), dtype=jnp.float32)
     x, log_q, valid = transform(model, params, z, n_steps)
     if not bool(valid):
         raise InvalidResidualMap("Nonpositive determinant or nonfinite residual map on sampled points.")

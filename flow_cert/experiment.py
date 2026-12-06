@@ -222,7 +222,7 @@ def run_experiment(target, args, out_dir, title):
         results.append(result)
     write_json(out_dir/"summary.json", {"title": title, "target": target.to_dict(), "n_samples": args.n_samples,
                                         "repeats": REPEATS, "results": results, "jax_version": jax.__version__,
-                                        "arithmetic": "float64 bounds and determinants without verified rounding"})
+                                        "arithmetic": "float32 bounds and determinants without verified rounding"})
     plot_efficiency(out_dir, title, results)
     print(f"Plot: {(out_dir/'efficiency_vs_steps.png').resolve()}", flush=True)
 

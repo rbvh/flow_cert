@@ -34,13 +34,12 @@ assert pow
 assert pi
 assert product
 
-# This experiment uses float64 for physics and flow calculations.
-_precision = "float64"
-_float_dtype = np.float64 if _precision == "float64" else np.float32
-_complex_dtype = np.complex128 if _precision == "float64" else np.complex64
+# Match the flow's single-precision physics calculations.
+_float_dtype = np.float32
+_complex_dtype = np.complex64
 
 import numpy as _numpy
-_1j = _numpy.asarray(1j, dtype=_numpy.complex128 if _precision == "float64" else _numpy.complex64)
+_1j = _numpy.asarray(1j, dtype=_numpy.complex64)
 
 
 def complex(*v):

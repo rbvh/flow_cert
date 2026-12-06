@@ -21,7 +21,7 @@ def loss(model, params, x0, x1, t, weights, path):
 
 def draw_batch(model, proposal, target, rng, n):
     if proposal is None:
-        x = jax.random.normal(rng, (n, model.dim), dtype=jnp.float64)
+        x = jax.random.normal(rng, (n, model.dim), dtype=jnp.float32)
         log_q = normal_log_prob(x)
     else:
         params, n_steps = proposal
@@ -63,8 +63,8 @@ def train(model, params, target, rng, path="linear", batch_size=512,
     @jax.jit
     def update(params, state, x1, log_w, key):
         k0, kt = jax.random.split(key)
-        x0 = jax.random.normal(k0, x1.shape, dtype=jnp.float64)
-        t = jax.random.uniform(kt, (len(x1),), dtype=jnp.float64)
+        x0 = jax.random.normal(k0, x1.shape, dtype=jnp.float32)
+        t = jax.random.uniform(kt, (len(x1),), dtype=jnp.float32)
         weights = jnp.exp(log_w-log_scale)
         value, gradient = jax.value_and_grad(lambda p: loss(model, p, x0, x1, t, weights, path))(params)
         updates, state = optimizer.update(gradient, state, params)

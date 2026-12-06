@@ -17,9 +17,9 @@ class VelocityMLP(nn.Module):
         features = jnp.concatenate((t, jnp.sin(phase), jnp.cos(phase)), axis=-1)
         for i in range(self.num_hidden_layers+1):
             width = self.hidden_size if i < self.num_hidden_layers else self.dim
-            x = nn.Dense(width, dtype=jnp.float64, param_dtype=jnp.float64,
+            x = nn.Dense(width, dtype=jnp.float32, param_dtype=jnp.float32,
                          name=f"spatial_{i}")(x)
-            x += nn.Dense(width, use_bias=False, dtype=jnp.float64, param_dtype=jnp.float64,
+            x += nn.Dense(width, use_bias=False, dtype=jnp.float32, param_dtype=jnp.float32,
                           name=f"time_{i}")(features)
             if i < self.num_hidden_layers:
                 x = jnp.tanh(x)

@@ -20,7 +20,7 @@ class Affine(nn.Module):
 
     @nn.compact
     def __call__(self, x, t):
-        return nn.Dense(self.dim, name="spatial_0", dtype=jnp.float64, param_dtype=jnp.float64)(x)
+        return nn.Dense(self.dim, name="spatial_0", dtype=jnp.float32, param_dtype=jnp.float32)(x)
 
 
 class CoreTests(unittest.TestCase):
@@ -46,12 +46,12 @@ class CoreTests(unittest.TestCase):
     def test_path_endpoints_and_derivatives(self):
         for path in ("linear", "sincos"):
             a, b, _, _ = coefficients(jnp.array([0., 1.]), path)
-            np.testing.assert_allclose(a, [1, 0], atol=1e-15)
-            np.testing.assert_allclose(b, [0, 1], atol=1e-15)
+            np.testing.assert_allclose(a, [1, 0], atol=1e-7)
+            np.testing.assert_allclose(b, [0, 1], atol=1e-7)
             for t in (.1, .5, .9):
                 _, _, da, db = coefficients(t, path)
                 actual = jax.jacfwd(lambda t: jnp.array(coefficients(t, path)[:2]))(t)
-                np.testing.assert_allclose(actual, [da, db], atol=1e-14)
+                np.testing.assert_allclose(actual, [da, db], rtol=2e-6, atol=1e-7)
 
     def test_discrete_density_and_analytic_inverse(self):
         model = Affine()
@@ -62,16 +62,18 @@ class CoreTests(unittest.TestCase):
         for n_steps in (7, 16):
             x, log_q, valid = transform(model, params, z, n_steps)
             total, shift = np.eye(2), np.zeros(2)
-            h = 1./n_steps
+            h = float(np.float32(1./n_steps))
             for _ in range(n_steps):
                 update = np.eye(2)+h*matrix
                 total, shift = update@total, update@shift+h*bias
             recovered = np.linalg.solve(total, (np.asarray(x)-shift).T).T
             expected = normal_log_prob(jnp.asarray(recovered))-np.linalg.slogdet(total)[1]
             self.assertTrue(bool(valid))
-            np.testing.assert_allclose(recovered, z, atol=2e-14)
-            np.testing.assert_allclose(log_q, expected, atol=2e-14)
-            np.testing.assert_allclose(x, np.asarray(z)@total.T+shift, atol=2e-14)
+            np.testing.assert_allclose(recovered, z, rtol=2e-6, atol=2e-6)
+            np.testing.assert_allclose(log_q, expected, rtol=2e-6, atol=5e-6)
+            np.testing.assert_allclose(x, np.asarray(z)@total.T+shift, rtol=2e-6, atol=2e-6)
+            self.assertEqual(x.dtype, jnp.float32)
+            self.assertEqual(log_q.dtype, jnp.float32)
         bad = {"params": {"spatial_0": {"kernel": jnp.eye(2)*2, "bias": jnp.zeros(2)}}}
         with self.assertRaises(ValueError):
             sample(model, bad, jax.random.PRNGKey(2), 4, 1)
@@ -86,6 +88,8 @@ class CoreTests(unittest.TestCase):
     def test_network_bound_ignores_time_only_weights(self):
         model = VelocityMLP(hidden_size=8)
         params = model.init(jax.random.PRNGKey(3), jnp.zeros(2), 0.)
+        self.assertFalse(jax.config.x64_enabled)
+        self.assertTrue(all(w.dtype == jnp.float32 for w in jax.tree.leaves(params)))
         bound = lipschitz_bound(params)
         for name in params["params"]:
             if name.startswith("time_"):
@@ -94,7 +98,7 @@ class CoreTests(unittest.TestCase):
         x = jax.random.normal(jax.random.PRNGKey(4), (64, 2))
         for t in (0., .4, 1.):
             jac = jax.vmap(jax.jacfwd(lambda x: model.apply(params, x, t)))(x)
-            self.assertLessEqual(float(jnp.linalg.norm(jac, ord=2, axis=(-2, -1)).max()), bound+1e-12)
+            self.assertLessEqual(float(jnp.linalg.norm(jac, ord=2, axis=(-2, -1)).max()), bound*(1+2e-6))
 
     def test_importance_weighted_loss_has_target_gradient(self):
         model = Affine(dim=1)
@@ -104,7 +108,7 @@ class CoreTests(unittest.TestCase):
         x0, t = jnp.zeros_like(x1), jnp.ones(4)*.5
         value, grad = jax.value_and_grad(lambda p: loss(model, p, x0, x1, t, weights, "linear"))(params)
         self.assertAlmostEqual(float(value), .5*(.3**2+(.3-2)**2))
-        self.assertAlmostEqual(float(grad['params']['spatial_0']['bias'][0]), 2*(.3-1))
+        self.assertAlmostEqual(float(grad['params']['spatial_0']['bias'][0]), 2*(.3-1), places=6)
         np.testing.assert_array_equal(jax.grad(lambda w: loss(model, params, x0, x1, t, w, "linear"))(weights), jnp.zeros(4))
 
     def test_streaming_refresh_and_fresh_data(self):
@@ -129,19 +133,25 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(info['updates'], 101)
         self.assertEqual(info['stop_reason'], 'max_updates')
         self.assertTrue(math.isfinite(lipschitz_bound(params)))
+        self.assertTrue(all(w.dtype == jnp.float32 for w in jax.tree.leaves(params)))
 
     def test_plateau_stops_and_restores_best_window(self):
         model = VelocityMLP(hidden_size=4, num_hidden_layers=1)
         params = model.init(jax.random.PRNGKey(7), jnp.zeros(2), 0.)
+        snapshots = []
+        def capture_bound(current):
+            snapshots.append(jax.tree.map(np.asarray, current))
+            return lipschitz_bound(current)
         with patch('flow_cert.train.draw_batch', return_value=(jnp.zeros((2, 2)), jnp.zeros(2))), \
-                patch('flow_cert.train.loss', return_value=jnp.asarray(1.)):
+                patch('flow_cert.train.loss', return_value=jnp.asarray(1.)), \
+                patch('flow_cert.train.lipschitz_bound', side_effect=capture_bound):
             fitted, info = train(model, params, Gaussian(), jax.random.PRNGKey(8), batch_size=2,
                             max_updates=1000, status_fn=None)
         self.assertEqual(info['updates'], 600)
         self.assertEqual(info['best_update'], 100)
         self.assertEqual(info['stop_reason'], 'loss_plateau')
-        for original, restored in zip(jax.tree.leaves(params), jax.tree.leaves(fitted)):
-            np.testing.assert_allclose(restored, np.asarray(original)*(1-1e-3*1e-4)**100, rtol=1e-13, atol=1e-15)
+        for best, restored in zip(jax.tree.leaves(snapshots[0]), jax.tree.leaves(fitted)):
+            np.testing.assert_array_equal(restored, best)
 
     def test_efficiency_includes_rejected_trials_and_is_scale_invariant(self):
         weights = np.array([100.]+[1.]*900+[0.]*99)

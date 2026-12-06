@@ -15,7 +15,7 @@ class ZJets:
     integral_units = "pb"
 
     def __init__(self, n_jets=1, sqrt_s=13000.0, pt_cut=20.0, y_cut=5.0,
-                 deltar_cut=0.4, chunk_size=32):
+                 deltar_cut=0.4, chunk_size=2048):
         if not isinstance(n_jets, int) or not 0 <= n_jets <= 5:
             raise ValueError("n_jets must be an integer from 0 to 5.")
         if (not all(math.isfinite(v) and v > 0 for v in (sqrt_s, pt_cut, y_cut))
@@ -41,6 +41,8 @@ class ZJets:
     def _batch(self, fn, x):
         if x.ndim != 2 or x.shape[-1] != self.dim:
             raise ValueError(f"Expected shape (n, {self.dim}), got {x.shape}.")
+        if len(x) <= self.chunk_size:
+            return jax.vmap(fn)(x)
         # Fixed-size chunks keep large generated matrix-element graphs bounded.
         pad = (-len(x)) % self.chunk_size
         padded = jnp.pad(x, ((0, pad), (0, 0)), constant_values=0.5)
@@ -50,11 +52,11 @@ class ZJets:
 
     def cube_density(self, r):
         """d sigma / d r, including phase-space Jacobian, PDFs, flux and cuts."""
-        return self._batch(self._cube_density, jnp.asarray(r, dtype=jnp.float64))
+        return self._batch(self._cube_density, jnp.asarray(r, dtype=jnp.float32))
 
     def to_cube(self, z):
         """Real-valued flow output -> phase-space random numbers, without clipping."""
-        return ndtr(jnp.asarray(z, dtype=jnp.float64))
+        return ndtr(jnp.asarray(z, dtype=jnp.float32))
 
     def momenta(self, z):
         """Incoming partons, Z, then gluons; each four-vector is (E,px,py,pz)."""
@@ -65,7 +67,7 @@ class ZJets:
 
     def log_prob(self, z):
         """log f_z(z) = log f_r(Phi(z)) + log |det D Phi(z)|."""
-        z = jnp.asarray(z, dtype=jnp.float64)
+        z = jnp.asarray(z, dtype=jnp.float32)
         sigma = self.cube_density(self.to_cube(z))
         return jnp.where(sigma > 0.0, jnp.log(sigma), -jnp.inf) + normal_log_prob(z)
 

@@ -1,6 +1,6 @@
 {
   "source": "../mcmc/ula_stein_evt_gen/ula_stein_evt_gen/cross_section",
-  "changes": "Z-only extraction; package-relative imports, float64 arithmetic and simplified target wrapper. Original physics reference values retained in tests/data.",
+  "changes": "Z-only extraction; package-relative imports, float32/complex64 arithmetic and simplified target wrapper with 2048-event chunks. Original float64 physics reference values retained in tests/data.",
   "files": {
     "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "alphas.py": "c493786d12a705eb9bbdb2ff15d1def5e83fa906cb3c8be216cc08c74baf6278",
@@ -11,11 +11,11 @@
     "lhapdf/NNPDF40_lo_as_01180.info": "06cce69605d18e3ac9ef304a2cd9d62455dc10d76e4136978375a208b58b31b1",
     "pdf.py": "8cf7dd6968713511da95eb9badc5d0d95a805ba616f8323cd962d483f9644ccb",
     "phase_space.py": "8077d552eba6ed8b8d5b6a0762d5e7c61fc1bdd72b81747d01fade96faead9ab",
-    "target.py": "9387ad11f04e66987ae763bd8220b5fc7d3eb992f2e4b9717c41953e7dc2567e",
+    "target.py": "dea9e83915cfa90fb7c1f2c83cb7a99a0802505cbb767df0fc115e1f08fffcda",
     "v_jets/__init__.py": "b427033f0fd2d6c7c3e375cac41260bd11e4628b512dd28394f3bb0c8efba5c9",
     "v_jets/model/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "v_jets/model/aloha_methods.py": "2f6d0491e54afc67d1cfbaa4c2b9a5e6feb53bc5cfc3d4703a02ba9847a36e25",
-    "v_jets/model/madjax_patch.py": "1f691b52b8b4a6c86efe4d0e725e3e6f23c8b96497adfc07f20ec0020337ec01",
+    "v_jets/model/madjax_patch.py": "0ac0ce1d511f0cb3ee39edbec5380a3923c802a3fddd82f0f3cdd59af0dfb99b",
     "v_jets/model/parameters.py": "ad54eea82d2e1e19591b7ab0c828df7709499d453897079cd5d1d58cf424256a",
     "v_jets/model/wavefunctions.py": "4f8c3df805ea570d5e515b00a30a3b0f7a04124e16ff38763b216bb5dda41e20",
     "v_jets/processes/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

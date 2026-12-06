@@ -8,10 +8,10 @@ class Gaussian:
     dim = 2
 
     def __init__(self, mean=(0., 0.), covariance=((1., 0.), (0., 1.))):
-        mean, covariance = np.asarray(mean, dtype=np.float64), np.asarray(covariance, dtype=np.float64)
+        mean, covariance = np.asarray(mean, dtype=np.float32), np.asarray(covariance, dtype=np.float32)
         if (mean.shape != (2,) or covariance.shape != (2, 2)
                 or not np.isfinite(mean).all() or not np.isfinite(covariance).all()
-                or not np.allclose(covariance, covariance.T, rtol=0, atol=1e-14)):
+                or not np.allclose(covariance, covariance.T, rtol=0, atol=1e-6)):
             raise ValueError("Need a finite mean and symmetric 2x2 covariance.")
         try:
             factor = np.linalg.cholesky(covariance)
@@ -20,7 +20,7 @@ class Gaussian:
         self.mean, self.covariance, self.factor = map(jnp.asarray, (mean, covariance, factor))
 
     def sample(self, rng, n):
-        return self.mean + jax.random.normal(rng, (n, 2), dtype=jnp.float64) @ self.factor.T
+        return self.mean + jax.random.normal(rng, (n, 2), dtype=jnp.float32) @ self.factor.T
 
     def log_prob(self, x):
         z = (jnp.asarray(x) - self.mean) @ jnp.linalg.inv(self.factor).T
@@ -39,13 +39,13 @@ class WavyGaussian:
     dim = 2
 
     def __init__(self, x_scale=1.4, y_scale=.25, amplitude=1.2, frequency=1.6):
-        values = np.asarray([x_scale, y_scale, amplitude, frequency], dtype=np.float64)
+        values = np.asarray([x_scale, y_scale, amplitude, frequency], dtype=np.float32)
         if not np.isfinite(values).all() or x_scale <= 0 or y_scale <= 0 or frequency <= 0:
             raise ValueError("Need finite parameters, positive scales and positive frequency.")
         self.x_scale, self.y_scale, self.amplitude, self.frequency = map(float, values)
 
     def sample(self, rng, n):
-        z = jax.random.normal(rng, (n, 2), dtype=jnp.float64)
+        z = jax.random.normal(rng, (n, 2), dtype=jnp.float32)
         x = self.x_scale*z[:, 0]
         y = self.y_scale*z[:, 1] + self.amplitude*jnp.sin(self.frequency*x)
         return jnp.stack((x, y), axis=-1)
@@ -69,12 +69,12 @@ class GaussianMixture:
         if centers is None:
             angles = np.arange(8) * (2.0 * np.pi / 8)
             centers = 2.0 * np.stack((np.cos(angles), np.sin(angles)), axis=-1)
-        centers = np.asarray(centers, dtype=np.float64)
+        centers = np.asarray(centers, dtype=np.float32)
         if centers.ndim != 2 or centers.shape[1] != 2 or len(centers) == 0:
             raise ValueError("centers must have shape (n_components, 2).")
         n = len(centers)
-        scales = np.broadcast_to(np.asarray(scales, dtype=np.float64), (n,))
-        weights = np.ones(n) if weights is None else np.asarray(weights, dtype=np.float64)
+        scales = np.broadcast_to(np.asarray(scales, dtype=np.float32), (n,))
+        weights = np.ones(n, dtype=np.float32) if weights is None else np.asarray(weights, dtype=np.float32)
         if (weights.shape != (n,) or not np.isfinite(centers).all()
                 or not np.isfinite(scales).all() or not (scales > 0).all()
                 or not np.isfinite(weights).all() or not (weights > 0).all()):
@@ -86,7 +86,7 @@ class GaussianMixture:
     def sample(self, rng, n):
         rng_index, rng_noise = jax.random.split(rng)
         index = jax.random.categorical(rng_index, jnp.log(self.weights), shape=(n,))
-        noise = jax.random.normal(rng_noise, (n, self.dim), dtype=jnp.float64)
+        noise = jax.random.normal(rng_noise, (n, self.dim), dtype=jnp.float32)
         return self.centers[index] + self.scales[index, None] * noise
 
     def log_prob(self, x):

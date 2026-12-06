@@ -26,8 +26,8 @@ class Folded(nn.Module):
 
     @nn.compact
     def __call__(self, x, t):
-        x = nn.Dense(1, use_bias=False, name="spatial_0", dtype=jnp.float64, param_dtype=jnp.float64)(x)
-        return nn.Dense(1, use_bias=False, name="spatial_1", dtype=jnp.float64, param_dtype=jnp.float64)(jnp.tanh(x))
+        x = nn.Dense(1, use_bias=False, name="spatial_0", dtype=jnp.float32, param_dtype=jnp.float32)(x)
+        return nn.Dense(1, use_bias=False, name="spatial_1", dtype=jnp.float32, param_dtype=jnp.float32)(jnp.tanh(x))
 
 
 class ScanTests(unittest.TestCase):
@@ -67,7 +67,7 @@ class ScanTests(unittest.TestCase):
         y, branch_log_q, valid = transform(model, params, z, 1)
         self.assertTrue(bool(valid))
         self.assertFalse(admissible(lipschitz_bound(params), 1))
-        np.testing.assert_allclose(y, 0., atol=1e-14)  # Distinct inputs, same output.
+        np.testing.assert_allclose(y, 0., atol=5e-7)  # Distinct inputs, same output.
         true_q_at_zero = 1/np.sqrt(2*np.pi)+2*np.exp(-root**2/2)/(np.sqrt(2*np.pi)*abs(1-2/np.cosh(root)**2))
         self.assertGreater(true_q_at_zero, float(jnp.exp(branch_log_q[0])))
 

@@ -26,7 +26,7 @@ steps are globally invertible; full Jacobian determinants give the density
 of the finite map actually executed. The main output is unweighting efficiency
 versus inference step count, with the sufficient invertibility boundary marked.
 Only linear and sine/cosine interpolation paths are supported. Bounds and
-densities use float64 without verified floating-point error control.
+densities use float32 without verified floating-point error control.
 \end{abstract}
 
 \section{Setting and related work}
@@ -112,17 +112,19 @@ factor. Since $\Lip(\tanh)=1$, a time-uniform global bound is
 \begin{equation}
  \Lip_xv_\theta(\cdot,t)\leq B_\theta:=\prod_{\ell=0}^L\norm{W_\ell}_2.
 \end{equation}
-The code computes these norms by float64 SVDs. This product is usually
+The code computes these norms by float32 SVDs. This product is usually
 conservative and is not a verified numerical enclosure. Activation and
 time features are fixed; width and depth are configurable, defaulting to
 two hidden layers of 64 units.
+Training and inference use float32 throughout, with full float32 matrix-product
+precision; complex amplitudes use complex64.
 
 \section{Invertible residual maps and their densities}
 On a uniform grid $t_k=k/N$, define
 \begin{equation}
  x_{k+1}=F_k(x_k)=x_k+h_kv_\theta(x_k,t_k),\qquad h_k=1/N.
 \end{equation}
-The implementation uses a constant float64 step size, shared by the forward
+The implementation uses a constant float32 step size, shared by the forward
 map and admission check, and requires $h_kB_\theta<1$.
 There is no configurable contraction-margin parameter.
 
@@ -178,6 +180,8 @@ detector simulation. Defaults are $\sqrt{s}=13$ TeV, $p_{T,g}>20$ GeV,
 $|y|<5$, pairwise $\Delta R_{gg}>0.4$ and $m_Z=91.1876$ GeV. The central
 NNPDF40\_lo\_as\_01180 grid is bundled. The PDF/coupling scale is
 $(\sqrt{m_Z^2+p_{T,Z}^2}+\sum_g p_{T,g})/2$.
+Target evaluations process up to 2048 events per chunk, using the actual batch
+size for smaller batches. No derivatives of the matrix element are computed.
 
 Let $r\in(0,1)^d$ parameterize phase space, $d=3n+1$, and $f_r(r)$ be the
 cut-applied cross-section density in pb. The flow uses real coordinates $z$
@@ -251,6 +255,9 @@ phase-space momentum conservation, and parity with saved matrix-element/PDF
 references for zero, one and two gluons. Both entry scripts are exercised
 with short training budgets. These checks establish consistency, not a
 high-multiplicity performance claim.
+Single-precision physics is compared with retained float64 reference values
+at relative tolerance $10^{-3}$, with identical cut decisions required on
+the reference points.
 
 \section{Discussion}
 Learning a useful proposal, admitting invertible steps, and measuring the
