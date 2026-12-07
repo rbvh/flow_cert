@@ -6,271 +6,204 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{microtype}
 \newtheorem{proposition}{Proposition}
+\newtheorem{theorem}[proposition]{Theorem}
 \newcommand{\R}{\mathbb{R}}
-\newcommand{\E}{\mathbb{E}}
 \newcommand{\Lip}{\operatorname{Lip}}
 \newcommand{\norm}[1]{\left\lVert#1\right\rVert}
-\title{Streaming Flow Matching for Event Proposals\\with Invertible Residual Sampling Maps}
+\title{Invertible Euler Sampling Maps\\with Computable Lipschitz Bounds}
 \author{}
-\date{Research draft --- 6 December 2026}
+\date{}
 
 \begin{document}
 \maketitle
-\begin{abstract}
-We describe a compact importance-weighted flow-matching implementation for
-toy distributions and a fixed partonic $Z+$gluons process. Each training batch
-is drawn from a frozen proposal, evaluated against the target, used once and
-discarded. Fixed Fourier time features and separate spatial weight matrices
-give a global spatial Lipschitz bound. Sufficiently small residual sampling
-steps are globally invertible; full Jacobian determinants give the density
-of the finite map actually executed. The main output is unweighting efficiency
-versus inference step count, with the sufficient invertibility boundary marked.
-Only linear and sine/cosine interpolation paths are supported. Bounds and
-densities use float32 without verified floating-point error control.
-\end{abstract}
 
-\section{Setting and related work}
-Let $f:\R^d\to[0,\infty)$ have finite positive integral $Z$, and write
-$\pi=f/Z$. Proposal events drawn from $q$ have weights $w=f/q$.
-Their validity requires the density of the actual sampling map, independently
-of how well it approximates $\pi$.
-
+\section{Related work}
 Flow matching learns transport velocities by regression \citep{lipman2022flow}.
-Its application to collider event generation motivates our target-density-only
-training setting \citep{bothmann2026event}. Continuous normalizing flows evolve
-positions and log densities through coupled differential equations
-\citep{chen2018neuralode,grathwohl2018ffjord}. Here we evaluate Jacobians of
-the finite residual maps used at inference. The invertibility argument is
-the contraction construction of invertible residual networks
-\citep{behrmann2019invertible}, not a new invertibility theorem.
-The two entry scripts, \texttt{run\_toys.py} and \texttt{run\_jets.py}, share
-the same training, network and sampling implementations.
+Its application to collider event generation motivates proposals whose
+sampling density can be evaluated \citep{bothmann2026event}. Continuous
+normalizing flows evolve positions and log densities through coupled
+differential equations \citep{chen2018neuralode,grathwohl2018ffjord}.
+Here we instead evaluate Jacobians of the finite residual maps used to
+sample. The invertibility argument is the contraction construction of
+invertible residual networks \citep{behrmann2019invertible}.
 
-\section{Interpolation and streaming training}
-For independent $X_0\sim N(0,I)$ and $X_1\sim\pi$, define
-\begin{equation}
- X_t=\alpha(t)X_0+\beta(t)X_1,\qquad
- U_t=\dot\alpha(t)X_0+\dot\beta(t)X_1.
+\section{Normalizing flow models}
+A normalizing flow constructs a probability model by transforming samples
+from a simple base density $p_{\mathrm{base}}$ through an invertible, differentiable map.
+The flow parameterizes the velocity field $v_\theta(x(t),t)$ such that, for $z \sim q(z)$, where $q(z)$ is a simple base distribution, solving 
+\begin{equation} \label{eq:velocity-ode}
+  \frac{\mathrm d}{\mathrm d t}
+  \begin{bmatrix}
+   x(t)\\
+   \log p_t(x(t))
+  \end{bmatrix}
+  =
+  \begin{bmatrix}
+   v_\theta(x(t),t)\\
+   -\nabla_x\cdot v_\theta(x(t),t)
+  \end{bmatrix},
+  \qquad
+  \begin{bmatrix}
+   x(t)\\
+   \log p_t(x(t))
+  \end{bmatrix}_{t=0}
+  =
+  \begin{bmatrix}
+   z\\
+   \log q(z)
+  \end{bmatrix}.
 \end{equation}
-The two supported paths are
-\begin{align}
- \text{linear:}&\quad\alpha=1-t,\quad\beta=t,\\
- \text{sine/cosine:}&\quad\alpha=\cos(\pi t/2),\quad\beta=\sin(\pi t/2).
-\end{align}
-The path stays fixed throughout training. No learned clock or interpolation
-noise is used. Ordinary conditional flow matching minimizes
+produces samples and likelihood values from a target distribution at $t=1$. 
+For continuously differentiable $v_\theta$ that is globally $L$-Lipschitz
+in $x$ for $t \in [0,1]$, the
+Picard--Lindel\"of theorem guarantees bijectivity of the continuous flow and consistent associated likelihood values.
+
+In practice, one solves eq.~\eqref{eq:velocity-ode} through $N$ Euler steps
 \begin{equation}
- \mathcal L(\theta)=\E\norm{v_\theta(X_t,t)-U_t}^2,
- \qquad t\sim\operatorname{Uniform}[0,1].
+ x_{k+1}=x+h\,v_\theta(x,t_k),\qquad k=0,\ldots,N-1,
+ \label{eq:euler}
 \end{equation}
-Its population regression optimum is $\E[U_t\mid X_t=x]$ under the usual
-integrability assumptions. The sampler's invertibility below does not
-require attaining that optimum or matching the target exactly.
+where $h=1/N$ and $t_k=k/N$. With finite step size, the map is not necessarily invertible and will thus not necessarily produce reliable likelihood values.
+Below, we determine properties that guarantee invertibility for individual Euler steps, thus restoring inverbility for the whole map.
 
-\paragraph{Fresh importance-weighted batches.}
-At each update, draw $x_{1,i}\sim q$ from a frozen proposal, retain its
-forward-generated log density, and evaluate $f(x_{1,i})$. Independently draw
-Gaussian $x_{0,i}$ and uniform $t_i$. The batch loss is
+\subsection{Invertibility through Lipschitz bounds}
+For a single Euler step at a fixed time $t$, define the residual
 \begin{equation}
- \widehat{\mathcal L}(\theta)=\frac1m\sum_i
- \frac{f(x_{1,i})}{q(x_{1,i})\widehat Z_0}
- \norm{v_\theta(x_{t_i,i},t_i)-u_{t_i,i}}^2.
+ g_\theta(x,t)=h\,v_\theta(x,t).
 \end{equation}
-The fixed positive scale $\widehat Z_0$ comes from a discarded Gaussian pilot.
-Conditional on this scale and a proposal with adequate support, the expected
-weighted loss is $(Z/\widehat Z_0)\mathcal L$. An inaccurate pilot changes
-the overall scale, not the population minimizer. We neither clip weights nor
-normalize by the current minibatch's weight sum. Sampling and weights are
-detached during differentiation; only the velocity regression is differentiated.
+The update is $x\mapsto x+g_\theta(x,t)$. Its invertibility follows from
+the Banach fixed-point theorem when the residual is a contraction, as used
+in invertible residual networks \citep{behrmann2019invertible}.
 
-Every evaluated point is used once. The initial proposal is Gaussian; every
-100 updates a frozen snapshot of the current model becomes the proposal,
-using an admissible count from its own bound. This changes estimator variance
-without changing its population objective. There is no replay buffer, repeated
-epoch over stored points, or direct target sampling during training.
-
-AdamW uses a configurable learning rate and fixed weight decay $10^{-4}$.
-The mean loss over each 100-update window controls stopping: five checks
-without a relative improvement of $10^{-3}$ stop training. A window with only
-zero target weights does not advance the stopping counter. The best observed
-window's end parameters are retained, and a maximum update budget limits
-noisy runs. This is a stochastic plateau heuristic, not a convergence theorem
-or an independent validation-set criterion.
-
-\section{Network and spatial bound}
-The network has fixed Fourier features
+\begin{theorem}[Banach fixed-point theorem for residual maps]
+\label{thm:banach}
+Fix a time $t$. If $g_\theta(\cdot,t):\R^d\to\R^d$ satisfies
 \begin{equation}
- e(t)=[t,\sin(2\pi t),\sin(4\pi t),\cos(2\pi t),\cos(4\pi t)].
+ \norm{g_\theta(x,t)-g_\theta(z,t)}_2\leq c\norm{x-z}_2
+ \qquad\text{for all }x,z\in\R^d,
+ \qquad 0\leq c<1,
+ \label{eq:residual-contraction}
 \end{equation}
-With $h_0=x$, hidden layers and output are
-\begin{align}
- h_{\ell+1}&=\tanh(W_\ell h_\ell+A_\ell e(t)+b_\ell),\\
- v_\theta(x,t)&=W_Lh_L+A_Le(t)+b_L.
-\end{align}
-Time enters additively at every layer. It contributes no spatial derivative
-factor. Since $\Lip(\tanh)=1$, a time-uniform global bound is
-\begin{equation}
- \Lip_xv_\theta(\cdot,t)\leq B_\theta:=\prod_{\ell=0}^L\norm{W_\ell}_2.
-\end{equation}
-The code computes these norms by float32 SVDs. This product is usually
-conservative and is not a verified numerical enclosure. Activation and
-time features are fixed; width and depth are configurable, defaulting to
-two hidden layers of 64 units.
-Training and inference use float32 throughout, with full float32 matrix-product
-precision; complex amplitudes use complex64.
-
-\section{Invertible residual maps and their densities}
-On a uniform grid $t_k=k/N$, define
-\begin{equation}
- x_{k+1}=F_k(x_k)=x_k+h_kv_\theta(x_k,t_k),\qquad h_k=1/N.
-\end{equation}
-The implementation uses a constant float32 step size, shared by the forward
-map and admission check, and requires $h_kB_\theta<1$.
-There is no configurable contraction-margin parameter.
-
-\begin{proposition}
-If $v_\theta(\cdot,t_k)$ is globally $B_\theta$-Lipschitz and
-$h_kB_\theta<1$, then $F_k$ is globally bijective. For this smooth network,
-it is a diffeomorphism with positive Jacobian determinant.
-\end{proposition}
+i.e., $g_\theta(\cdot,t)$ is $c$-Lipschitz with $c<1$, then the residual
+update $x\mapsto x+g_\theta(x,t)$ is bijective.
+\end{theorem}
 \begin{proof}
-The lower bound
-\begin{equation}
- \norm{F_k(x)-F_k(y)}\geq(1-h_kB_\theta)\norm{x-y}
-\end{equation}
-implies injectivity. For each prescribed $y$, the map
-$x\mapsto y-h_kv_\theta(x,t_k)$ is a contraction on $\R^d$ and has a unique
-fixed point, proving surjectivity. The Jacobian $I+h_k\nabla_xv_\theta$ is
-nonsingular because $\norm{h_k\nabla_xv_\theta}_2<1$; the inverse-function
-theorem supplies a smooth inverse. The nonsingular path
-$I+s h_k\nabla_xv_\theta$, $0\leq s\leq1$, starts at the identity, so its
-determinant stays positive.
+For any prescribed output $y$, the map $x\mapsto y-g_\theta(x,t)$ is a
+contraction with factor at most $c$. Banach's theorem therefore gives a
+unique fixed point $x^\star$, satisfying
+$y=x^\star+g_\theta(x^\star,t)$. Thus every output has exactly one input.
 \end{proof}
 
-Composing the steps gives a globally invertible discrete map. With base
-density $\varphi_d=N(0,I)$, its generated log density is
+\begin{proposition}[Invertibility of the Euler maps]
+\label{prop:invertibility}
+Suppose that $v_\theta$ is continuously differentiable and, for every
+$t\in[0,1]$, $v_\theta(\cdot,t)$ is globally $B_\theta$-Lipschitz in the
+Euclidean norm, with $B_\theta<\infty$.
+If $hB_\theta<1$, each Euler step in \eqref{eq:euler} is a global
+$C^1$ diffeomorphism with positive Jacobian determinant. Consequently,
+the full discrete flow map is also a global $C^1$ diffeomorphism.
+\end{proposition}
+\begin{proof}
+For any fixed time $t$,
+\begin{equation}
+ \norm{g_\theta(x,t)-g_\theta(z,t)}_2
+ =h\norm{v_\theta(x,t)-v_\theta(z,t)}_2
+ \leq hB_\theta\norm{x-z}_2.
+\end{equation}
+Theorem~\ref{thm:banach} therefore gives bijectivity whenever $hB_\theta<1$.
+
+The step Jacobian is
+\begin{equation}
+ J(x)=I+\nabla_xg_\theta(x,t)=I+h\nabla_xv_\theta(x,t).
+ \label{eq:jacobian}
+\end{equation}
+Since $\norm{\nabla_xg_\theta(x,t)}_2\leq hB_\theta<1$, this matrix is
+nonsingular everywhere. The inverse-function theorem gives a $C^1$ inverse.
+For fixed $x$, the continuous matrix path $I+s\nabla_xg_\theta(x,t)$,
+$s\in[0,1]$, is nonsingular and starts at the identity, so its determinant
+stays positive. Compositions preserve the diffeomorphism property.
+\end{proof}
+Denote the full sampling map by $T_{\theta,N}:x_0\mapsto x_N$, and write
+$J_k(x)=I+\nabla_xg_\theta(x,t_k)$ for the individual step Jacobians.
+For uniform steps on $[0,1]$, the sufficient condition is simply
+\begin{equation}
+ N>B_\theta.
+ \label{eq:step-condition}
+\end{equation}
+Failure of this sufficient condition does not establish noninvertibility.
+
+\subsection{Likelihood of the finite sampling map}
+Let $x_0\sim\varphi_d$, where $\varphi_d$ is the standard Gaussian density,
+and let $x_N=T_{\theta,N}(x_0)$. Under the condition of
+Proposition~\ref{prop:invertibility}, the chain rule gives
+\begin{equation}
+ \nabla T_{\theta,N}(x_0)
+ =J_{N-1}(x_{N-1})\cdots J_0(x_0).
+\end{equation}
+The change-of-variables formula therefore yields
 \begin{equation}
  \log q_N(x_N)=\log\varphi_d(x_0)
- -\sum_{k=0}^{N-1}\log\det[I+h_k\nabla_xv_\theta(x_k,t_k)].
+ -\sum_{k=0}^{N-1}\log\det\!\left[I+h\nabla_xv_\theta(x_k,t_k)\right].
+ \label{eq:likelihood}
 \end{equation}
-The implementation uses full spatial Jacobians and dense determinants, and
-checks finite outputs and positive determinant signs. Training and evaluation
-use no numerical inverse. Tests include an affine map with an analytic inverse.
-These identities concern real-valued maps; finite precision introduces
-numerical error. Failure of the sufficient bound does not prove that a larger
-step is noninvertible. Below the sufficient cutoff we also evaluate the same
-determinant expression as an explicitly uncertified diagnostic. It follows
-one sampled branch and can omit other preimages, so it need not be the
-generated density. Positive determinants at sampled points alone do not
-prove global injectivity. If any sampled determinant/finiteness check fails,
-the entire count is marked as failed without reporting a conditional efficiency.
-Training proposals and exported events always use certified counts.
+All determinants are positive by Proposition~\ref{prop:invertibility}.
+Along a generated trajectory, $x_0$ and all intermediate states are known,
+so evaluating this likelihood requires no inverse solve. Equation~\eqref{eq:likelihood}
+is the density of the finite Euler sampling map, independently of its
+accuracy as an approximation to the continuous flow. These identities
+hold in real arithmetic; floating-point evaluation introduces numerical error.
 
-\section{Targets and physics coordinates}
-The toy script retains the eight-mode ring, a rotated anisotropic Gaussian,
-an imbalanced three-mode mixture, a two-moon mixture, and a narrow sinusoidal
-Gaussian transform. Their densities and samplers are known, although training
-uses only their densities.
-
-The physics script evaluates $u\bar u\to Z+n g$, $n=0,\ldots,5$, including both
-beam assignments. It retains generated tree-level matrix elements, the
-phase-space Jacobian, PDFs, running coupling, flux, unit conversion and cuts.
-This is one fixed partonic subprocess, not an inclusive initial-state sum or
-detector simulation. Defaults are $\sqrt{s}=13$ TeV, $p_{T,g}>20$ GeV,
-$|y|<5$, pairwise $\Delta R_{gg}>0.4$ and $m_Z=91.1876$ GeV. The central
-NNPDF40\_lo\_as\_01180 grid is bundled. The PDF/coupling scale is
-$(\sqrt{m_Z^2+p_{T,Z}^2}+\sum_g p_{T,g})/2$.
-Target evaluations process up to 2048 events per chunk, using the actual batch
-size for smaller batches. No derivatives of the matrix element are computed.
-
-Let $r\in(0,1)^d$ parameterize phase space, $d=3n+1$, and $f_r(r)$ be the
-cut-applied cross-section density in pb. The flow uses real coordinates $z$
-with $r_i=\Phi(z_i)$, the standard-normal CDF. Therefore
+\section{Network parameterization and spatial Lipschitz bound}
+Time is encoded using the fixed Fourier features
+\begin{equation}
+ e(t)=\bigl[t,\sin(2\pi t),\sin(4\pi t),\cos(2\pi t),\cos(4\pi t)\bigr]^\mathsf{T}.
+\end{equation}
+For $L$ hidden layers, define $h_0(x,t)=x$ and
 \begin{align}
- \log f_z(z)&=\log f_r(\Phi(z))+\log\varphi_d(z),\\
- \log q_r(r)&=\log q_z(z)-\log\varphi_d(z),\\
- f_z(z)/q_z(z)&=f_r(r)/q_r(r).
+ h_{\ell+1}(x,t)
+ &=\tanh\!\left(W_\ell h_\ell(x,t)+A_\ell e(t)+b_\ell\right),
+ &&\ell=0,\ldots,L-1,\\
+ v_\theta(x,t)&=W_Lh_L(x,t)+A_Le(t)+b_L.
+ \label{eq:network}
 \end{align}
-The full CDF Jacobian, including its Gaussian normalization, is essential.
-Hard-cut failures remain zero-weight trials. CDF values that round to cube
-boundaries receive zero target density instead of being clipped inside.
-Saved physics events include both coordinate systems, proposal log densities,
-log weights and four-momenta.
+The activation acts coordinatewise. The matrices $W_\ell$ propagate the
+spatial input, while $A_\ell e(t)$ enters additively at every layer.
+For a matrix $W$, write $\norm{W}_2=\sigma_{\max}(W)$ for its spectral norm.
 
-\section{Adaptive step scan and output}
-For an ideal uniform grid, admissibility is $N>B_\theta$. Start at
-$M=\max(1,\lfloor B_\theta\rfloor+1)$ and increase it if floating-point arithmetic
-require this. Set $q=5$ when $M<50$, otherwise $q=10$, and choose
+\begin{proposition}[Uniform spatial Lipschitz bound]
+\label{prop:network-bound}
+The network in \eqref{eq:network} satisfies
 \begin{equation}
- A=q\lceil M/q\rceil.
+ \sup_{t\in[0,1]}\Lip_x\!\left(v_\theta(\cdot,t)\right)
+ \leq B_\theta:=\prod_{\ell=0}^{L}\norm{W_\ell}_2.
+ \label{eq:network-bound}
 \end{equation}
-Training proposals use $A$ steps. The inference scan starts at $N=1$ and
-advances by a fixed integer increment $\Delta N$, defaulting to $A/4$ rounded
-up to the next value of the form $1,2,5$ times a power of ten. It additionally
-includes $M$ and the final cap. Both the increment and cap can be overridden;
-the default cap is
+This bound imposes no restrictions on the time-projection matrices
+$A_\ell$ or the biases $b_\ell$.
+\end{proposition}
+\begin{proof}
+The scalar derivative satisfies $|\tanh'(u)|\leq1$, so coordinatewise
+$\tanh$ is $1$-Lipschitz in the Euclidean norm. Fix a time $t$ and two
+spatial inputs $x,y$. The additive terms $A_\ell e(t)+b_\ell$ cancel
+when comparing the preactivations, giving
 \begin{equation}
- N_{\max}=5\Delta N\max\!\left(1,\left\lceil B_\theta/\Delta N\right\rceil\right).
+ \norm{h_{\ell+1}(x,t)-h_{\ell+1}(y,t)}_2
+ \leq\norm{W_\ell}_2\,
+       \norm{h_\ell(x,t)-h_\ell(y,t)}_2.
 \end{equation}
-Thus we round the bound up to the increment before multiplying by five.
-The scan includes probes below the sufficient
-cutoff and adapts its scale to the fitted model's bound.
-
-Three independent surveys use common Gaussian latent draws across counts
-and paths. Each survey contains a configurable number of proposals.
-For $a\in\{0,0.001,0.01\}$, report
+Starting from $h_0(x,t)-h_0(y,t)=x-y$ and applying this inequality
+successively through the hidden layers and the final affine layer yields
 \begin{equation}
- \widehat\epsilon_a=\overline w/\widehat w_{\max,a},
+ \norm{v_\theta(x,t)-v_\theta(y,t)}_2
+ \leq\left(\prod_{\ell=0}^{L}\norm{W_\ell}_2\right)\norm{x-y}_2.
 \end{equation}
-where weights strictly above the observed threshold contribute at most
-fraction $a$ of the observed integral. At $a=0$ use the survey maximum.
-Zero-weight trials are included. This ratio can differ from the clipped
-acceptance fraction when overweights are allowed. Finite surveys provide no
-global rejection envelope: exported events are weighted proposals, not a
-claimed exact unweighted sample.
-
-After reaching $N\geq4A$, a stopping heuristic examines certified counts over
-at least a doubling in $N$. For every tail allowance, the range of the survey
-means must be at most $\min(0.005,0.01\widehat\epsilon_a(N))$. For each earlier
-point in the window, the absolute mean paired difference from the latest
-point plus twice its standard error must also fit within this tolerance.
-At least four certified points and positive means are required. Three
-consecutive successful checks stop the scan; otherwise it reaches the cap.
-Large uncertainty prevents stopping. This heuristic does not establish an
-asymptotic plateau, and the stopping reason is recorded explicitly.
-
-The final plot shows mean efficiency and standard error over the three
-surveys, conditional on the frozen model. Dashed lines mark $N=B_\theta$;
-shading marks uncertified counts. Hollow markers and dashed connecting curves
-show uncertified single-branch estimates; crosses indicate failed sampled
-checks, not zero efficiency. Only certified estimates enter the stopping rule.
-The first survey at the last successful certified count supplies exported
-events. PNG/PDF plots, data and model checkpoints
-are saved. Rerunning replaces the previous generated results in the chosen
-experiment directory. Increasing $N$
-changes the discrete proposal, so efficiency need not increase monotonically.
-
-\paragraph{Validation.}
-Tests cover strict admission, rounded anchors, interpolation derivatives,
-the spatial bound, streaming refresh and plateau stopping, weighted gradients,
-affine-map densities and analytic inversion, zero-weight statistics,
-scan stopping under drift and survey uncertainty, failed probes, and a folding
-counterexample with positive sampled Jacobians but multiple preimages,
-phase-space momentum conservation, and parity with saved matrix-element/PDF
-references for zero, one and two gluons. Both entry scripts are exercised
-with short training budgets. These checks establish consistency, not a
-high-multiplicity performance claim.
-Single-precision physics is compared with retained float64 reference values
-at relative tolerance $10^{-3}$, with identical cut decisions required on
-the reference points.
-
-\section{Discussion}
-Learning a useful proposal, admitting invertible steps, and measuring the
-finite sampler's efficiency are separate tasks. Smaller spatial bounds can
-admit fewer steps, while Euler accuracy also depends on temporal variation
-and velocity magnitude. Full Jacobians and repeated matrix-element evaluations
-remain substantial costs; fresh-batch training favors simplicity over reuse
-of expensive points.
+The right-hand side is independent of $t$, proving the uniform bound.
+\end{proof}
+Thus the spectral norms of the spatial matrices alone provide a computable
+sufficient step condition via \eqref{eq:step-condition}. Time conditioning
+changes the velocity field without introducing an additional factor into
+this spatial bound. The product is an upper bound and need not equal the
+actual Lipschitz constant.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
