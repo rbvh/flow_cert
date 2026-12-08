@@ -121,6 +121,9 @@ passing. Otherwise the scan reaches its cap. The summary records
 which condition stopped it. This is a practical plateau heuristic, not a
 guarantee of asymptotic convergence.
 
+Plots use a linear step-count axis fixed to 5–100. Probes outside this plotting
+window remain in the summaries. A dashed segment connects the last uncertified
+estimate to the first certified point.
 Plots shade the uncertified region and mark N=B with dashed lines. Below-cutoff
 points have hollow markers and dashed connecting lines: their single-branch
 Jacobian expressions give **heuristic efficiency estimates**, since multiple

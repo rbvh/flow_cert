@@ -234,26 +234,17 @@ def plot_efficiency(out_dir, title, results):
     from matplotlib.ticker import NullLocator, PercentFormatter, StrMethodFormatter
 
     fig, axes = plt.subplots(1, 3, figsize=(13, 4))
-    left = max(.5, .8*min(r["points"][0]["n_steps"] for r in results))
-    right = 1.1*max(r["points"][-1]["n_steps"] for r in results)
-    anchor = min(r["anchor"] for r in results)
-    powers = range(math.floor(math.log10(left)), math.ceil(math.log10(right))+1)
-    ticks = [factor*10**power for power in powers for factor in (1, 2, 5)
-             if left <= factor*10**power <= right]
-    if len(ticks) > 8:
-        ticks = [10**power for power in powers if left <= 10**power <= right]
-        ticks = ticks[::max(1, math.ceil(len(ticks)/6))]
-    if all(abs(math.log(anchor/t)) > math.log(1.6) for t in ticks):
-        ticks = sorted([*ticks, anchor]) if left <= anchor <= right else ticks
-    last_count = max(r["points"][-1]["n_steps"] for r in results)
-    if all(abs(math.log(last_count/t)) > math.log(1.6) for t in ticks):
-        ticks = sorted([*ticks, last_count])
+    left, right = 5, 100
+    ticks = [5, 20, 40, 60, 80, 100]
     for ax, tail in zip(axes, TAILS):
         for i, result in enumerate(results):
             color = f"C{i}"
-            for certified in (False, True):
-                points = [p for p in result["points"] if p.get("status", "ok") == "ok"
-                          and p.get("certified", admissible(result["bound"], p["n_steps"])) == certified]
+            visible = sorted([p for p in result["points"] if left <= p["n_steps"] <= right],
+                             key=lambda p: p["n_steps"])
+            groups = {certified: [p for p in visible if p.get("status", "ok") == "ok"
+                                 and p.get("certified", admissible(result["bound"], p["n_steps"])) == certified]
+                      for certified in (False, True)}
+            for certified, points in groups.items():
                 if points:
                     x = [p["n_steps"] for p in points]
                     y = [p["efficiency"][str(tail)]["mean"] for p in points]
@@ -267,14 +258,19 @@ def plot_efficiency(out_dir, title, results):
                         ax.errorbar(x, y, yerr=error, marker="o", capsize=3, color=color,
                                     markerfacecolor=color if certified else "white",
                                     linestyle="-" if certified else "--", label=label)
-            failed = [p["n_steps"] for p in result["points"] if p.get("status", "ok") != "ok"]
+            if groups[False] and groups[True]:
+                bridge = (groups[False][-1], groups[True][0])
+                ax.plot([p["n_steps"] for p in bridge],
+                        [p["efficiency"][str(tail)]["mean"] for p in bridge],
+                        color=color, linestyle="--")
+            failed = [p["n_steps"] for p in visible if p.get("status", "ok") != "ok"]
             if failed:
                 ax.scatter(failed, [.025]*len(failed), marker="x", color=color,
                            transform=ax.get_xaxis_transform(), label=f"{result['path']}: failed check")
             if result["bound"] > left:
                 ax.axvspan(left, result["bound"], color=color, alpha=.07)
                 ax.axvline(result["bound"], color=color, ls="--", lw=1)
-        ax.set(xscale="log", xlim=(left, right), xlabel="Inference steps N", ylabel="Unweighting efficiency",
+        ax.set(xscale="linear", xlim=(left, right), xlabel="Inference steps N", ylabel="Unweighting efficiency",
                title=f"Integral-tail allowance {tail:g}")
         ax.set_xticks(ticks)
         ax.xaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
@@ -284,7 +280,7 @@ def plot_efficiency(out_dir, title, results):
         ax.yaxis.set_major_formatter(PercentFormatter(1.))
         ax.grid(alpha=.2)
     axes[0].legend(fontsize=8)
-    fig.suptitle(f"{title}\nDashed vertical: N=B | shaded/hollow: uncertified estimates | crosses: failed checks | errors: survey SE", fontsize=10)
+    fig.suptitle(f"{title}\nDashed vertical: N=B | shaded/hollow: uncertified estimates | errors: survey SE", fontsize=10)
     fig.tight_layout()
     fig.savefig(out_dir/"efficiency_vs_steps.png", dpi=180)
     fig.savefig(out_dir/"efficiency_vs_steps.pdf")

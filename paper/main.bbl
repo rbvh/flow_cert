@@ -5,28 +5,39 @@
   \providecommand{\doi}[1]{doi: #1}\else
   \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
 
-\bibitem[Behrmann et~al.(2019)Behrmann, Grathwohl, Chen, Duvenaud, and Jacobsen]{behrmann2019invertible}
-Jens Behrmann, Will Grathwohl, Ricky T.~Q. Chen, David Duvenaud, and Joern-Henrik Jacobsen.
+\bibitem[Behrmann et~al.(2019)Behrmann, Grathwohl, Chen, Duvenaud, and
+  Jacobsen]{behrmann2019invertible}
+Jens Behrmann, Will Grathwohl, Ricky T.~Q. Chen, David Duvenaud, and
+  Joern-Henrik Jacobsen.
 \newblock Invertible residual networks.
-\newblock In \emph{Proceedings of the 36th International Conference on Machine Learning}, volume~97 of \emph{Proceedings of Machine Learning Research}, pages 573--582, 2019.
+\newblock In \emph{Proceedings of the 36th International Conference on Machine
+  Learning}, volume~97 of \emph{Proceedings of Machine Learning Research},
+  pages 573--582, 2019.
 \newblock URL \url{https://proceedings.mlr.press/v97/behrmann19a.html}.
 
-\bibitem[Bothmann et~al.(2026)Bothmann, Jan{\ss}en, Knobbe, Schmitzer, and Sinz]{bothmann2026event}
-Enrico Bothmann, Timo Jan{\ss}en, Max Knobbe, Bernhard Schmitzer, and Fabian Sinz.
+\bibitem[Bothmann et~al.(2026)Bothmann, Jan{\ss}en, Knobbe, Schmitzer, and
+  Sinz]{bothmann2026event}
+Enrico Bothmann, Timo Jan{\ss}en, Max Knobbe, Bernhard Schmitzer, and Fabian
+  Sinz.
 \newblock Monte carlo event generation with continuous normalizing flows, 2026.
 \newblock URL \url{https://arxiv.org/abs/2604.03511}.
 
-\bibitem[Chen et~al.(2018)Chen, Rubanova, Bettencourt, and Duvenaud]{chen2018neuralode}
+\bibitem[Chen et~al.(2018)Chen, Rubanova, Bettencourt, and
+  Duvenaud]{chen2018neuralode}
 Ricky T.~Q. Chen, Yulia Rubanova, Jesse Bettencourt, and David Duvenaud.
 \newblock Neural ordinary differential equations, 2018.
 \newblock URL \url{https://arxiv.org/abs/1806.07366}.
 
-\bibitem[Grathwohl et~al.(2018)Grathwohl, Chen, Bettencourt, Sutskever, and Duvenaud]{grathwohl2018ffjord}
-Will Grathwohl, Ricky T.~Q. Chen, Jesse Bettencourt, Ilya Sutskever, and David Duvenaud.
-\newblock {FFJORD}: Free-form continuous dynamics for scalable reversible generative models, 2018.
+\bibitem[Grathwohl et~al.(2018)Grathwohl, Chen, Bettencourt, Sutskever, and
+  Duvenaud]{grathwohl2018ffjord}
+Will Grathwohl, Ricky T.~Q. Chen, Jesse Bettencourt, Ilya Sutskever, and David
+  Duvenaud.
+\newblock {FFJORD}: Free-form continuous dynamics for scalable reversible
+  generative models, 2018.
 \newblock URL \url{https://arxiv.org/abs/1810.01367}.
 
-\bibitem[Lipman et~al.(2022)Lipman, Chen, Ben-Hamu, Nickel, and Le]{lipman2022flow}
+\bibitem[Lipman et~al.(2022)Lipman, Chen, Ben-Hamu, Nickel, and
+  Le]{lipman2022flow}
 Yaron Lipman, Ricky T.~Q. Chen, Heli Ben-Hamu, Maximilian Nickel, and Matt Le.
 \newblock Flow matching for generative modeling, 2022.
 \newblock URL \url{https://arxiv.org/abs/2210.02747}.
