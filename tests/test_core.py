@@ -105,6 +105,47 @@ class CoreTests(unittest.TestCase):
             jac = jax.vmap(jax.jacfwd(lambda x: model.apply(params, x, t)))(x)
             self.assertLessEqual(float(jnp.linalg.norm(jac, ord=2, axis=(-2, -1)).max()), bound*(1+2e-6))
 
+    def test_analytic_jacobian_matches_autodiff(self):
+        for dim, width, depth in ((1, 8, 1), (2, 8, 2), (7, 12, 3), (20, 32, 2)):
+            with self.subTest(dim=dim, depth=depth):
+                model = VelocityMLP(dim=dim, hidden_size=width, num_hidden_layers=depth)
+                params = model.init(jax.random.PRNGKey(dim), jnp.zeros(dim), 0.)
+                x = jax.random.normal(jax.random.PRNGKey(dim+30), (18, dim))
+                x *= jnp.tile(jnp.array([.01, 1., 20.]), 6)[:, None]
+                t = jnp.linspace(0., 1., len(x))
+                value, jac = jax.jit(lambda x, t: model.apply(
+                    params, x, t, method=model.value_and_jacobian))(x, t)
+                expected = jax.jit(jax.vmap(jax.jacfwd(
+                    lambda x, t: model.apply(params, x, t), argnums=0)))(x, t)
+                np.testing.assert_allclose(value, model.apply(params, x, t), rtol=2e-6, atol=2e-6)
+                np.testing.assert_allclose(jac, expected, rtol=3e-5, atol=3e-6)
+                self.assertEqual(jac.shape, (len(x), dim, dim))
+                self.assertEqual(jac.dtype, jnp.float32)
+                single_value, single_jac = model.apply(
+                    params, x[0], t[0], method=model.value_and_jacobian)
+                np.testing.assert_allclose(single_value, value[0], rtol=2e-6, atol=2e-6)
+                np.testing.assert_allclose(single_jac, expected[0], rtol=3e-5, atol=3e-6)
+
+    def test_analytic_flow_matches_autodiff_density(self):
+        for dim in (2, 7, 20):
+            model = VelocityMLP(dim=dim, hidden_size=16)
+            params = model.init(jax.random.PRNGKey(dim), jnp.zeros(dim), 0.)
+            z = jax.random.normal(jax.random.PRNGKey(dim+30), (8, dim))
+            for n_steps in (12, 50):
+                h = np.float32(1./n_steps)
+                def reference(z):
+                    def step(k, state):
+                        x, log_q = state
+                        jac = jax.vmap(jax.jacfwd(lambda point: model.apply(params, point, k*h)))(x)
+                        _, logdet = jnp.linalg.slogdet(jnp.eye(dim)+h*jac)
+                        return x+h*model.apply(params, x, k*h), log_q-logdet
+                    return jax.lax.fori_loop(0, n_steps, step, (z, normal_log_prob(z)))
+                expected_x, expected_log_q = jax.jit(reference)(z)
+                x, log_q, valid = transform(model, params, z, n_steps)
+                self.assertTrue(bool(valid))
+                np.testing.assert_allclose(x, expected_x, rtol=3e-6, atol=3e-6)
+                np.testing.assert_allclose(log_q, expected_log_q, rtol=3e-6, atol=1e-5)
+
     def test_importance_weighted_loss_has_target_gradient(self):
         model = Affine(dim=1)
         params = {"params": {"spatial_0": {"kernel": jnp.zeros((1, 1)), "bias": jnp.array([.3])}}}

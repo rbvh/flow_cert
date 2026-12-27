@@ -4,6 +4,8 @@ Two JAX/Flax entry scripts train importance-weighted proposals and produce
 **unweighting efficiency versus inference steps**, with the invertibility
 breakpoint shown. Both use fixed Fourier time features, tanh networks and
 either linear or sine/cosine interpolation.
+The Euler sampler evaluates the MLP's analytic spatial Jacobian alongside
+the velocity, reusing hidden activations, and computes each step's log-determinant.
 
 ```bash
 python -m pip install -e .

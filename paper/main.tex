@@ -209,6 +209,218 @@ smoothness assumed in Proposition~\ref{prop:invertibility}.
  \includegraphics[width=\linewidth]{figures/z_4j_efficiency_vs_steps.pdf}
 \end{center}
 
+\section{Extension to Runge--Kutta sampling maps}
+\label{sec:runge-kutta}
+The residual-map argument also applies to fixed-step Runge--Kutta
+methods. The relevant contraction is the complete increment of one
+numerical step, including its intermediate stages. Throughout this
+section, assume the same smoothness and uniform spatial bound
+$\Lip_x(v_\theta(\cdot,t))\leq B_\theta$ as in
+Proposition~\ref{prop:invertibility}. All stage times are assumed to lie
+in $[0,1]$.
+
+\subsection{A sufficient condition for explicit methods}
+An explicit $s$-stage Runge--Kutta step with coefficients $a_{ij}$,
+$b_i$, and $c_i$ can be written as
+\begin{align}
+ K_i(x,t)
+ &=v_\theta\!\left(x+h\sum_{j<i}a_{ij}K_j(x,t),\,t+c_i h\right),
+ &&i=1,\ldots,s,\\
+ y&=x+g_h(x,t),
+ &g_h(x,t)&=h\sum_{i=1}^s b_iK_i(x,t).
+ \label{eq:rk-step}
+\end{align}
+For $r=hB_\theta$, define the stage bounds recursively by
+\begin{equation}
+ S_i(r)=1+r\sum_{j<i}|a_{ij}|S_j(r),
+ \qquad
+ \rho_{\mathrm{RK}}(r)=r\sum_{i=1}^s|b_i|S_i(r).
+ \label{eq:rk-bound}
+\end{equation}
+In particular, $S_1(r)=1$.
+
+\begin{proposition}[Invertibility of explicit Runge--Kutta maps]
+If $\rho_{\mathrm{RK}}(hB_\theta)<1$, the step in
+\eqref{eq:rk-step} is a global $C^1$ diffeomorphism with positive
+Jacobian determinant. A composition of steps satisfying this condition
+has the same properties.
+\end{proposition}
+\begin{proof}
+Induction over the stages gives
+\begin{equation}
+ \Lip_x(K_i)
+ \leq B_\theta\left(1+h\sum_{j<i}|a_{ij}|\Lip_x(K_j)\right)
+ \leq B_\theta S_i(hB_\theta).
+\end{equation}
+Consequently, $\Lip_x(g_h)\leq\rho_{\mathrm{RK}}(hB_\theta)$.
+Theorem~\ref{thm:banach} gives bijectivity when this bound is strictly
+below one. The Jacobian and determinant argument in the proof of
+Proposition~\ref{prop:invertibility} applies unchanged to $g_h$.
+\end{proof}
+
+For example, the explicit midpoint method has increment
+\begin{equation}
+ g_h(x,t)=h\,v_\theta\!\left(
+ x+\frac h2v_\theta(x,t),\,t+\frac h2\right).
+\end{equation}
+The inner map has Lipschitz constant at most $1+hB_\theta/2$, so
+\begin{equation}
+ \Lip_x(g_h)\leq r+\frac{r^2}{2}<1
+ \quad\text{if}\quad r<\sqrt{3}-1.
+\end{equation}
+For classical RK4, the nonzero stage coefficients are
+$a_{21}=a_{32}=1/2$ and $a_{43}=1$, with
+$(b_1,b_2,b_3,b_4)=(1,2,2,1)/6$ and
+$(c_1,c_2,c_3,c_4)=(0,1/2,1/2,1)$. Substitution into
+\eqref{eq:rk-bound} gives the bounds below.
+\begin{center}
+\begin{tabular}{lcc}
+ \hline
+ Method & Bound on $\Lip_x(g_h)$ & Sufficient condition\\
+ \hline
+ Euler & $r$ & $r<1$\\[2pt]
+ Explicit midpoint & $r+r^2/2$ & $r<\sqrt{3}-1$\\[2pt]
+ Classical RK4 & $r+r^2/2+r^3/6+r^4/24$ & $r<r_4$\\
+ \hline
+\end{tabular}
+\end{center}
+Here $r_4\simeq0.693903$ is the unique positive root of
+$r+r^2/2+r^3/6+r^4/24=1$. For $N$ equal steps on $[0,1]$, the RK4
+condition is $N>B_\theta/r_4\simeq1.44112B_\theta$.
+These are conservative sufficient conditions obtained by triangle
+inequalities. Their ordering does not establish that higher-order
+methods are intrinsically less invertible; sharper bounds could exploit
+additional structure of the velocity field.
+
+\subsection{Likelihood evaluation and computational cost}
+Under the condition above, the density update is
+\begin{equation}
+ \log p_{t+h}(y)=\log p_t(x)
+ -\log\det\!\left[I+D_xg_h(x,t)\right],
+ \qquad y=x+g_h(x,t),
+ \label{eq:rk-likelihood}
+\end{equation}
+where $p_t$ denotes the density of the discrete sampler at a grid time.
+The derivative must include the dependence of every stage on the
+initial input $x$. For midpoint, for instance,
+\begin{equation}
+ D_xy=I+hJ_2\left(I+\frac h2J_1\right),
+ \qquad
+ J_1=D_xv_\theta(x,t),
+ \quad
+ J_2=D_xv_\theta\!\left(x+\frac h2v_\theta(x,t),\,t+\frac h2\right).
+\end{equation}
+Automatic differentiation of the complete step provides this Jacobian.
+Equation~\eqref{eq:rk-likelihood} is the change-of-variables density of
+the discrete map, subject to numerical error. Numerically integrating
+the continuous divergence equation alongside the RK stages does not,
+in general, give that same discrete-map density.
+
+A higher-order method may reach a given unweighting efficiency with
+fewer steps, even though the sufficient contraction bounds above are
+more restrictive. Classical RK4 uses four velocity evaluations per
+step, and its Jacobian includes all four stages. Comparisons should
+therefore include computation time as well as step count. The
+derivation assumes a prescribed step schedule independent of the
+sample; sample-dependent adaptive step selection would require
+additional analysis of the resulting map.
+
+\section{Notes on determinant accumulation}
+\label{sec:determinant-accumulation}
+The current implementation evaluates the MLP's spatial Jacobian
+analytically, reusing the hidden activations from the velocity
+evaluation, and computes one log-determinant per Euler step. The
+following alternatives are exploratory and are not enabled in the
+sampler.
+
+\subsection{Products of step Jacobians}
+Let
+\begin{equation}
+ M_k=I+hD_xv_\theta(x_k,t_k),
+ \qquad P_0=I,\qquad P_{k+1}=M_kP_k.
+ \label{eq:jacobian-product}
+\end{equation}
+By the chain rule, $P_N=D_{x_0}x_N$. Under the invertibility condition
+in Proposition~\ref{prop:invertibility}, every $\det M_k$ is positive,
+and hence
+\begin{equation}
+ \log\det P_N=\sum_{k=0}^{N-1}\log\det M_k,
+ \qquad
+ \log p_N(x_N)=\log q(x_0)-\log\det P_N.
+ \label{eq:product-likelihood}
+\end{equation}
+Thus one can replace the per-step factorizations by matrix
+multiplications and one final factorization. An equivalent update is
+$P_{k+1}=P_k+h(D_xv_\theta(x_k,t_k))P_k$, which avoids explicitly
+forming $M_k$.
+
+For the small dense matrices considered here, both ordinary matrix
+multiplication and LU factorization have cubic arithmetic cost. The
+possible gain comes from the efficiency of their implementations and
+the reduction in factorization calls, rather than a different
+complexity exponent. In a CPU timing experiment with an initialized
+MLP with two hidden layers of width $64$, $50$ Euler steps, and batches
+of $2048$ points in $20$ dimensions, the full-product approach reduced
+the flow time from approximately $193$ to $152$ ms. The largest
+absolute log-density difference from the per-step float32 calculation
+over the tested dimensions $2$--$20$ and batch sizes $512$ and $2048$
+was $2.3\times10^{-5}$. These comparisons used well-conditioned
+products from initialized networks; they do not establish numerical
+accuracy for trained maps or performance on a GPU.
+
+Although each $M_k$ is close to identity, their product can become
+ill-conditioned. Rounding errors introduced while constructing $P_N$
+can then affect its log-determinant, and a final stable factorization
+cannot recover information already lost in the product. A compromise
+is to partition the steps into blocks and sum the log-determinants of
+the block products. This gives the same density in exact arithmetic
+while limiting the length of each matrix product.
+
+\subsection{Adaptive block lengths}
+The Lipschitz bound supplies a cheap, conservative way to monitor
+conditioning. For a block containing steps $a,\ldots,b-1$, define
+$P_{a:b}=M_{b-1}\cdots M_a$. If
+$\norm{hD_xv_\theta(x_k,t_k)}_2\leq r_k<1$, then
+\begin{equation}
+ \sigma_{\min}(M_k)\geq1-r_k,
+ \qquad \sigma_{\max}(M_k)\leq1+r_k,
+\end{equation}
+and therefore
+\begin{equation}
+ \kappa_2(P_{a:b})
+ \leq\prod_{k=a}^{b-1}\frac{1+r_k}{1-r_k},
+ \qquad
+ \kappa_2(P)=\norm{P}_2\norm{P^{-1}}_2.
+ \label{eq:product-condition-bound}
+\end{equation}
+The logarithm of this bound can be accumulated using scalar additions.
+One possible choice is
+\begin{equation}
+ r_k=\min\!\left\{hB_\theta,
+ h\norm{D_xv_\theta(x_k,t_k)}_{\mathrm F}\right\},
+\end{equation}
+where $\norm{\cdot}_{\mathrm F}$ is the Frobenius norm. This uses the
+already computed Jacobian and avoids a singular-value decomposition.
+Products of $1+r_k$ and $1-r_k$ also bound the largest singular value
+from above and the smallest from below, allowing overall magnitude to
+be monitored alongside conditioning.
+
+Before a new multiplication would exceed a chosen conditioning or
+magnitude threshold, one could add the current block's log-determinant
+to the accumulated total and start the next block with $M_k$. No
+velocity evaluations or sample evolution need to be repeated. A
+maximum block length would additionally limit error accumulation in
+otherwise well-conditioned products.
+
+This procedure controls conservative conditioning bounds in exact
+arithmetic; it does not by itself certify a numerical log-density
+error. Such a certificate would require justified rounding-error
+bounds for the products and factorizations. A fallback after detecting
+a suspicious product would require retaining the individual matrices
+of the block and computing their per-step log-determinants. Taking a
+determinant of an already inaccurate product does not repair it.
+
+
 \bibliographystyle{plainnat}
 \bibliography{references}
 \end{document}

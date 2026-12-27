@@ -1,19 +1,21 @@
 # Fdb version 4
-["bibtex main"] 1796768204.56234 "main.aux" "main.bbl" "main" 1796768734.33906 0
+["bibtex main"] 1798373223.82661 "main.aux" "main.bbl" "main" 1798373224.95679 0
   "./references.bib" 1794761503.20401 1765 edea726a35a7f087b0ff52d85987e6de ""
   "/usr/local/texlive/2024/texmf-dist/bibtex/bst/natbib/plainnat.bst" 1233624470 26816 ffe5423d2019860bad9f54bc402fac15 ""
-  "main.aux" 1796768734.02682 2495 5c220d0f591ff6bea3fcc972bf6cb1de "pdflatex"
+  "main.aux" 1798373224.62515 4056 e440cfb89bea098118cba574c06894ea "pdflatex"
   (generated)
   "main.bbl"
   "main.blg"
   (rewritten before read)
-["pdflatex"] 1796768733.37349 "/Users/rob/Desktop/flow_cert/paper/main.tex" "main.pdf" "main" 1796768734.3392 0
-  "/Users/rob/Desktop/flow_cert/paper/main.tex" 1796768733.11631 8391 80153dd5cf4006ad4d231eca86b14df9 ""
+["pdflatex"] 1798373223.97961 "/Users/rob/Desktop/flow_cert/paper/main.tex" "main.pdf" "main" 1798373224.95694 0
+  "/Users/rob/Desktop/flow_cert/paper/main.tex" 1798373222.2849 17195 58819dc8b8f2a169e8cb28b7e22b7895 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/enc/dvips/cm-super/cm-super-t1.enc" 1136849721 2971 def0b6c1f0b107b3b936def894055589 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecbx1095.tfm" 1136768653 3584 21b378cca2e40816b0e6d74a4dc98f04 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecbx1200.tfm" 1136768653 3584 402da0b29eafbad07963b1224b222f18 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecbx1440.tfm" 1136768653 3584 13049b61b922a28b158a38aeff75ee9b ""
+  "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecrm0600.tfm" 1136768653 3584 291a5713401683441e0a8c8f4417b17b ""
+  "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecrm0800.tfm" 1136768653 3584 49064b465390a8e316a3c8417a050403 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecrm1095.tfm" 1136768653 3584 929cdff2b7a8c11bd4d49fd68cb0ae70 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecrm1200.tfm" 1136768653 3584 f80ddd985bd00e29e9a6047ebd9d4781 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecrm1440.tfm" 1136768653 3584 3169d30142b88a27d4ab0e3468e963a2 ""
@@ -44,6 +46,7 @@
   "/usr/local/texlive/2024/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb" 1248133631 36299 5f9df58c2139e7edcf37c8fca4bd384d ""
   "/usr/local/texlive/2024/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb" 1248133631 35469 70d41d2b9ea31d5d813066df7c99281c ""
   "/usr/local/texlive/2024/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb" 1248133631 35752 024fb6c41858982481f6968b5fc26508 ""
+  "/usr/local/texlive/2024/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb" 1248133631 32734 69e00a6b65cedb993666e42eedb3d48f ""
   "/usr/local/texlive/2024/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb" 1248133631 32726 0a1aea6fcd6468ee2cf64d891f5c43c8 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb" 1248133631 32569 5e5ddc8df908dea60932f3c484a54c0d ""
   "/usr/local/texlive/2024/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb" 1248133631 32626 4f5c1b83753b1dd3a97d1b399a005b4b ""
@@ -125,10 +128,10 @@
   "figures/z_2j_efficiency_vs_steps.pdf" 1796768639.68226 27780 791aca2832211726a129fb8c968de156 ""
   "figures/z_3j_efficiency_vs_steps.pdf" 1796768639.93763 27262 ca912de8269ffa05f10d9f959883fbeb ""
   "figures/z_4j_efficiency_vs_steps.pdf" 1796768640.20452 27694 3a506d84e1509204705234e0565bbed6 ""
-  "main.aux" 1796768734.02682 2495 5c220d0f591ff6bea3fcc972bf6cb1de "pdflatex"
-  "main.bbl" 1796768204.78949 1994 fca6f08daa9a60e96c78e9c81d80e769 "bibtex main"
-  "main.out" 1796768734.02726 936 953e0e8dc02b89fb64033ea74553dc3a "pdflatex"
-  "main.tex" 1796768733.11631 8391 80153dd5cf4006ad4d231eca86b14df9 ""
+  "main.aux" 1798373224.62515 4056 e440cfb89bea098118cba574c06894ea "pdflatex"
+  "main.bbl" 1798373223.97703 1972 fd25ce90665322b3e883e1601cbec2e9 "bibtex main"
+  "main.out" 1798373224.62576 2348 4cc5987a7a8380c3ea8d397915806c80 "pdflatex"
+  "main.tex" 1798373222.2849 17195 58819dc8b8f2a169e8cb28b7e22b7895 ""
   (generated)
   "main.aux"
   "main.log"

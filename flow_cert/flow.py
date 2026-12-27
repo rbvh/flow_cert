@@ -75,9 +75,14 @@ def _transform(model, params, z, n_steps, h):
     def step(k, state):
         x, log_q, valid = state
         s = k*h
-        jac = jax.vmap(jax.jacfwd(lambda x: model.apply(params, x, s)))(x)
+        if hasattr(model, "value_and_jacobian"):
+            velocity, jac = model.apply(params, x, s, method=model.value_and_jacobian)
+        else:
+            # Retain support for other smooth modules without an analytic rule.
+            jac = jax.vmap(jax.jacfwd(lambda x: model.apply(params, x, s)))(x)
+            velocity = model.apply(params, x, s)
         sign, logdet = jnp.linalg.slogdet(jnp.eye(model.dim)+h*jac)
-        y = x+h*model.apply(params, x, s)
+        y = x+h*velocity
         valid &= jnp.all(sign > 0) & jnp.all(jnp.isfinite(logdet)) & jnp.all(jnp.isfinite(y))
         return y, log_q-logdet, valid
 
