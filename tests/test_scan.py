@@ -1,8 +1,5 @@
 from contextlib import redirect_stdout
 from io import StringIO
-import json
-from pathlib import Path
-import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -13,7 +10,6 @@ import numpy as np
 
 from flow_cert.experiment import TAILS, plateau_reached, scan_model
 from flow_cert.flow import InvalidResidualMap, admissible, lipschitz_bound, transform
-from flow_cert.targets import Gaussian
 
 
 def point(n, values=(.5, .5, .5), certified=True):
@@ -80,35 +76,30 @@ class ScanTests(unittest.TestCase):
             calls.append((n, allow_uncertified))
             if n == 1:
                 raise InvalidResidualMap("test failure")
-            return np.full((size, 2), n), np.zeros(size), np.log(np.array([1., 2., 1., 2.]))
+            return np.log(np.array([1., 2., 1., 2.]))
 
-        with tempfile.TemporaryDirectory() as tmp:
-            with patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
-                    patch('flow_cert.experiment.survey', side_effect=fake_survey), \
-                    patch('flow_cert.experiment.save_events') as save, redirect_stdout(StringIO()):
-                result = scan_model(None, None, Gaussian(), None, args, Path(tmp), 'linear')
-            self.assertEqual(result['points'][0]['status'], 'invalid_sampled_map')
-            self.assertIsNone(result['points'][0]['efficiency'])
-            self.assertEqual(result['scan_stop_reason'], 'efficiency_plateau')
-            self.assertEqual(result['max_inference_steps'], 100)
-            self.assertEqual(result['points'][-1]['n_steps'], 90)
-            self.assertEqual(result['sample_steps'], 90)
-            self.assertTrue(all(exploratory == (n <= 17.03) for n, exploratory in calls))
-            np.testing.assert_array_equal(save.call_args.args[2], np.full((4, 2), 90))
-            self.assertFalse((Path(tmp)/'weights_1.npz').exists())
-            with np.load(Path(tmp)/'weights_5.npz') as data:
-                signature = json.loads(str(data['signature']))
-                self.assertFalse(signature['certified'])
-                self.assertEqual(signature['density_status'], 'uncertified_single_branch_estimate')
+        with patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
+                patch('flow_cert.experiment.survey', side_effect=fake_survey), redirect_stdout(StringIO()):
+            result = scan_model(None, None, None, args, 'linear')
+        self.assertEqual(result['points'][0]['status'], 'invalid_sampled_map')
+        self.assertIsNone(result['points'][0]['efficiency'])
+        self.assertEqual(result['scan_stop_reason'], 'efficiency_plateau')
+        self.assertEqual(result['max_inference_steps'], 100)
+        self.assertEqual(result['points'][-1]['n_steps'], 90)
+        self.assertTrue(all(exploratory == (n <= 17.03) for n, exploratory in calls))
+        point = result['points'][1]
+        self.assertFalse(point['certified'])
+        self.assertEqual(point['density_status'], 'uncertified_single_branch_estimate')
+        self.assertAlmostEqual(point['efficiency']['0.001']['mean'], .75)
+        self.assertEqual(point['efficiency']['0.001']['standard_error'], 0.)
+        self.assertTrue(all(abs(s['ess_fraction']-.9) < 1e-6 for s in point['surveys']))
 
     def test_scan_cap_is_reported_without_claiming_a_plateau(self):
         args = SimpleNamespace(step_increment=5, max_inference_steps=30,
                                n_samples=4, batch_size=4, seed=0)
-        with tempfile.TemporaryDirectory() as tmp, \
-                patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
-                patch('flow_cert.experiment.survey', return_value=(np.zeros((4, 2)), np.zeros(4), np.zeros(4))), \
-                patch('flow_cert.experiment.save_events'), redirect_stdout(StringIO()):
-            result = scan_model(None, None, Gaussian(), None, args, Path(tmp), 'linear')
+        with patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
+                patch('flow_cert.experiment.survey', return_value=np.zeros(4)), redirect_stdout(StringIO()):
+            result = scan_model(None, None, None, args, 'linear')
         self.assertEqual(result['scan_stop_reason'], 'max_inference_steps')
         self.assertEqual(result['points'][-1]['n_steps'], 30)
 
@@ -118,9 +109,8 @@ class ScanTests(unittest.TestCase):
         def fail_certified(model, params, density, n, size, batch, seed, **kwargs):
             if n == 18:
                 raise InvalidResidualMap("certified failure")
-            return np.zeros((4, 2)), np.zeros(4), np.zeros(4)
-        with tempfile.TemporaryDirectory() as tmp, \
-                patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
+            return np.zeros(4)
+        with patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
                 patch('flow_cert.experiment.survey', side_effect=fail_certified), redirect_stdout(StringIO()):
             with self.assertRaises(InvalidResidualMap):
-                scan_model(None, None, Gaussian(), None, args, Path(tmp), 'linear')
+                scan_model(None, None, None, args, 'linear')

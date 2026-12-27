@@ -1,17 +1,16 @@
-"""Shared training, adaptive step scans and efficiency plots for both scripts."""
+"""Shared training, adaptive step scans and consolidated experiment summaries."""
 import argparse
 from decimal import Decimal, InvalidOperation
 import json
 import math
 from pathlib import Path
-import pickle
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
 from flow_cert.flow import (
-    InvalidResidualMap, admissible, lipschitz_bound, minimum_steps, normal_log_prob,
+    InvalidResidualMap, admissible, lipschitz_bound, minimum_steps,
     sample, scan_increment, step_counts,
 )
 from flow_cert.model import VelocityMLP
@@ -33,6 +32,14 @@ def integer(value):
     return int(number)
 
 
+def file_stem(value):
+    """A filename without a directory or the automatically added JSON suffix."""
+    if (not value.strip() or value in (".", "..") or "/" in value or "\\" in value
+            or value.lower().endswith(".json")):
+        raise argparse.ArgumentTypeError("Use a filename without a directory or .json suffix.")
+    return value
+
+
 def add_arguments(parser, default_path):
     parser.add_argument("--path", choices=("linear", "sincos", "both"), default=default_path)
     parser.add_argument("--seed", type=integer, default=0)
@@ -44,7 +51,8 @@ def add_arguments(parser, default_path):
     parser.add_argument("--n_samples", type=integer, default=4096, help="Samples per inference count and independent survey (three surveys); e.g. 1e6.")
     parser.add_argument("--step_increment", type=integer, help="Fixed increment in inference counts; default scales with the bound.")
     parser.add_argument("--max_inference_steps", type=integer, help="Scan safety cap; default is 5 times the bound rounded up to the step increment.")
-    parser.add_argument("--out_dir", type=Path)
+    parser.add_argument("--name", type=file_stem, help="Output filename without .json; default includes the target and seed.")
+    parser.add_argument("--out_dir", type=Path, default=Path("results"), help="Output directory (default: results).")
 
 
 def write_json(path, value):
@@ -69,34 +77,14 @@ def importance_statistics(log_weights):
 
 
 def survey(model, params, density, n_steps, n_samples, batch_size, seed, *, allow_uncertified=False):
-    points, densities, weights = [], [], []
+    weights = []
     for start in range(0, n_samples, batch_size):
         key = jax.random.fold_in(jax.random.PRNGKey(seed), start//batch_size)
         x, log_q = sample(model, params, key, min(batch_size, n_samples-start), n_steps,
                           allow_uncertified=allow_uncertified)
         log_w = density(x)-log_q
-        points.append(np.asarray(x)); densities.append(np.asarray(log_q)); weights.append(np.asarray(log_w))
-    return np.concatenate(points), np.concatenate(densities), np.concatenate(weights)
-
-
-def save_events(path, target, points, log_q, log_weights):
-    data = {"samples": points, "log_q": log_q, "log_weights": log_weights}
-    if hasattr(target, "to_cube"):
-        data.update(random_numbers=np.asarray(target.to_cube(points)),
-                    log_q_cube=np.asarray(log_q-normal_log_prob(jnp.asarray(points))),
-                    momenta=np.asarray(jax.jit(target.momenta)(jnp.asarray(points))))
-    np.savez_compressed(path, **data)
-
-
-def clear_results(out_dir):
-    """Remove generated artifacts from prior runs, preserving unrelated files."""
-    for name in ("summary.json", "efficiency_vs_steps.png", "efficiency_vs_steps.pdf"):
-        (out_dir/name).unlink(missing_ok=True)
-    for path in ("linear", "sincos"):
-        folder = out_dir/path
-        for pattern in ("model.pkl", "summary.json", "samples.npz", "weights_*.npz"):
-            for file in folder.glob(pattern):
-                file.unlink()
+        weights.append(np.asarray(log_w))
+    return np.concatenate(weights)
 
 
 def plateau_reached(points, anchor):
@@ -129,30 +117,28 @@ def plateau_reached(points, anchor):
     return True
 
 
-def scan_model(model, params, target, density, args, folder, path):
+def scan_model(model, params, density, args, path):
     bound = lipschitz_bound(params)
     anchor, counts = step_counts(bound, args.step_increment, args.max_inference_steps)
     increment = args.step_increment or scan_increment(anchor)
     result = {"path": path, "bound": bound, "minimum_steps": minimum_steps(bound),
               "anchor": anchor, "step_increment": increment, "max_inference_steps": counts[-1],
-              "scan_stop_reason": "max_inference_steps", "points": [], "sample_steps": None,
+              "scan_stop_reason": "max_inference_steps", "points": [],
               "plateau_rule": {"relative": .01, "absolute": .005, "paired_se_multiplier": 2,
                                "consecutive_checks": 3, "minimum_anchor_multiple": 4}}
     print(f"{path}: B={bound:.5f}, first certified N={result['minimum_steps']}, increment={increment}", flush=True)
-    flat_checks, last_samples = 0, None
+    flat_checks = 0
     for n_steps in counts:
         certified = admissible(bound, n_steps)
         point = {"n_steps": n_steps, "certified": certified, "status": "ok",
                  "density_status": "discrete_map" if certified else "uncertified_single_branch_estimate"}
-        surveys, first_samples = [], None
+        stats = []
         try:
             for repeat in range(REPEATS):
-                x, log_q, log_w = survey(model, params, density, n_steps, args.n_samples,
-                                         args.batch_size, args.seed+100000+repeat,
-                                         allow_uncertified=not certified)
-                surveys.append(log_w)
-                if repeat == 0:
-                    first_samples = (x, log_q, log_w)
+                log_w = survey(model, params, density, n_steps, args.n_samples,
+                               args.batch_size, args.seed+100000+repeat,
+                               allow_uncertified=not certified)
+                stats.append(importance_statistics(log_w))
         except InvalidResidualMap as error:
             if certified:
                 raise
@@ -160,12 +146,6 @@ def scan_model(model, params, target, density, args, folder, path):
             result["points"].append(point)
             print(f"{path}: N={n_steps:5d}, exploratory map failed a sampled Jacobian/finiteness check", flush=True)
             continue
-        log_weights = np.stack(surveys)
-        signature = {"n_samples": args.n_samples, "seed": args.seed, "repeats": REPEATS,
-                     "batch_size": args.batch_size, "n_steps": n_steps,
-                     "certified": certified, "density_status": point["density_status"]}
-        np.savez_compressed(folder/f"weights_{n_steps}.npz", signature=json.dumps(signature), log_weights=log_weights)
-        stats = [importance_statistics(w) for w in log_weights]
         aggregate = {}
         for tail in TAILS:
             values = np.array([s["epsilon"][str(tail)] for s in stats])
@@ -175,19 +155,15 @@ def scan_model(model, params, target, density, args, folder, path):
         kind = "certified" if certified else "UNCERTIFIED single-branch estimate"
         print(f"{path}: N={n_steps:5d}, UE(0.001)={100*aggregate['0.001']['mean']:.2f}% [{kind}]", flush=True)
         if certified:
-            last_samples = first_samples
-            result["sample_steps"] = n_steps
             flat_checks = flat_checks+1 if plateau_reached(result["points"], anchor) else 0
             if flat_checks >= 3:
                 result["scan_stop_reason"] = "efficiency_plateau"
                 break
-    if last_samples is not None:
-        save_events(folder/"samples.npz", target, *last_samples)
     print(f"{path}: scan stopped at N={result['points'][-1]['n_steps']} ({result['scan_stop_reason']})", flush=True)
     return result
 
 
-def run_experiment(target, args, out_dir, title):
+def run_experiment(target, args, out_file, title):
     if args.n_samples < 2 or args.batch_size < 1:
         raise ValueError("Need at least two survey samples and a positive batch size.")
     if (args.hidden_size < 1 or args.num_hidden_layers < 1 or args.max_updates < 1
@@ -197,37 +173,33 @@ def run_experiment(target, args, out_dir, title):
     if ((args.step_increment is not None and args.step_increment < 1)
             or (args.max_inference_steps is not None and args.max_inference_steps < 1)):
         raise ValueError("Scan increment and maximum step count must be positive.")
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    clear_results(out_dir)
+    out_file = Path(out_file)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
     model = VelocityMLP(dim=target.dim, hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers)
     density = jax.jit(target.log_prob)
     paths = ("linear", "sincos") if args.path == "both" else (args.path,)
-    results = []
+    config = {name: getattr(args, name) for name in (
+        "path", "seed", "hidden_size", "num_hidden_layers", "batch_size", "learning_rate",
+        "max_updates", "step_increment", "max_inference_steps")}
+    config["name"] = out_file.stem
+    summary = {"format": 2, "title": title, "target": target.to_dict(), "config": config,
+               "n_samples": args.n_samples, "repeats": REPEATS, "tails": list(TAILS), "results": [],
+               "jax_version": jax.__version__,
+               "arithmetic": "float32 bounds and determinants without verified rounding"}
     for path in paths:
-        folder = out_dir/path
-        folder.mkdir(exist_ok=True)
-        config = {"format": 1, "target": target.to_dict(), "path": path, "seed": args.seed,
-                  "hidden_size": args.hidden_size, "num_hidden_layers": args.num_hidden_layers,
-                  "batch_size": args.batch_size, "learning_rate": args.learning_rate, "max_updates": args.max_updates}
         init_key, train_key = jax.random.split(jax.random.PRNGKey(args.seed))
         params = model.init(init_key, jnp.zeros(target.dim), 0.)
         params, training = train(model, params, target, train_key, path, args.batch_size,
                                  args.learning_rate, args.max_updates,
                                  status_fn=lambda message: print(f"{path}: {message}", flush=True))
-        with (folder/"model.pkl").open("wb") as stream:
-            pickle.dump({"params": jax.device_get(params), "config": config, "training": training}, stream)
-        result = {"training": training, **scan_model(model, params, target, density, args, folder, path)}
-        write_json(folder/"summary.json", {"config": config, **result})
-        results.append(result)
-    write_json(out_dir/"summary.json", {"title": title, "target": target.to_dict(), "n_samples": args.n_samples,
-                                        "repeats": REPEATS, "results": results, "jax_version": jax.__version__,
-                                        "arithmetic": "float32 bounds and determinants without verified rounding"})
-    plot_efficiency(out_dir, title, results)
-    print(f"Plot: {(out_dir/'efficiency_vs_steps.png').resolve()}", flush=True)
+        result = {"training": training, **scan_model(model, params, density, args, path)}
+        summary["results"].append(result)
+        write_json(out_file, summary)
+    print(f"Summary: {out_file.resolve()}", flush=True)
 
 
 def plot_efficiency(out_dir, title, results):
+    """Optional rendering of saved summaries; experiment runs do not call this."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

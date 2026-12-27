@@ -1,6 +1,5 @@
-"""Train a Z+gluons proposal and plot efficiency versus inference steps."""
+"""Train a Z+gluons proposal and save efficiency-versus-step data."""
 import argparse
-from pathlib import Path
 
 from flow_cert.cross_section.target import ZJets
 from flow_cert.experiment import add_arguments, integer, run_experiment
@@ -17,8 +16,8 @@ def main():
     args = parser.parse_args()
     target = ZJets(n_jets=args.n_jets, sqrt_s=args.sqrt_s, pt_cut=args.pt_cut,
                    y_cut=args.y_cut, deltar_cut=args.deltar_cut)
-    out_dir = args.out_dir or Path("results")/f"z_{args.n_jets}j_seed{args.seed}"
-    run_experiment(target, args, out_dir, f"u ubar → Z + {args.n_jets} gluons")
+    name = args.name or f"z_{args.n_jets}j_seed{args.seed}"
+    run_experiment(target, args, args.out_dir/f"{name}.json", f"u ubar → Z + {args.n_jets} gluons")
 
 
 if __name__ == "__main__":

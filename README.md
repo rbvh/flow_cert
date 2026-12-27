@@ -1,8 +1,8 @@
 # Flow-matched event proposals
 
-Two JAX/Flax entry scripts train importance-weighted proposals and produce
-**unweighting efficiency versus inference steps**, with the invertibility
-breakpoint shown. Both use fixed Fourier time features, tanh networks and
+Two JAX/Flax entry scripts train importance-weighted proposals and save the
+data for **unweighting efficiency versus inference steps**, including the
+invertibility breakpoint. Both use fixed Fourier time features, tanh networks and
 either linear or sine/cosine interpolation.
 The Euler sampler evaluates the MLP's analytic spatial Jacobian alongside
 the velocity, reusing hidden activations, and computes each step's log-determinant.
@@ -35,7 +35,7 @@ compares them.
 
 ```bash
 python run_toys.py --target all --path both
-python run_jets.py --n_jets 2 --path both --out_dir results/z_2j
+python run_jets.py --n_jets 2 --path both --name z_2j
 ```
 
 ## Training
@@ -71,7 +71,8 @@ numbers; fractional counts are rejected.
 | `--n_samples` | 4096 | Points per inference count and survey; three surveys |
 | `--step_increment` | automatic | Fixed increment in inference step count |
 | `--max_inference_steps` | 5 × rounded bound | Safety cap; round B up to the step increment first |
-| `--out_dir` | automatic | Output directory |
+| `--name` | target and seed | Output filename without `.json` |
+| `--out_dir` | `results` | Directory containing the named JSON files |
 
 ## Jet process
 
@@ -123,8 +124,8 @@ passing. Otherwise the scan reaches its cap. The summary records
 which condition stopped it. This is a practical plateau heuristic, not a
 guarantee of asymptotic convergence.
 
-Plots use a linear step-count axis fixed to 5–100. Probes outside this plotting
-window remain in the summaries. A dashed segment connects the last uncertified
+The optional plotting helper uses a linear step-count axis fixed to 5–100.
+Probes outside this plotting window remain in the summary. A dashed segment connects the last uncertified
 estimate to the first certified point.
 Plots shade the uncertified region and mark N=B with dashed lines. Below-cutoff
 points have hollow markers and dashed connecting lines: their single-branch
@@ -132,8 +133,8 @@ Jacobian expressions give **heuristic efficiency estimates**, since multiple
 preimages could contribute to the true density. Positive sampled determinants
 alone do not establish global invertibility. A failed determinant/finiteness
 check marks the entire count with a cross; no efficiency is assigned and no
-subset of passing samples is reported. Training proposals, exported events,
-and the plateau test use certified counts only. Each
+subset of passing samples is reported. Training proposals and the plateau
+test use certified counts only. Each
 efficiency is averaged over three independent surveys; error bars are their
 standard errors for the fixed model. Latent draws are shared across paths and
 counts within a survey. Full spatial Jacobian determinants describe the
@@ -143,40 +144,57 @@ Three panels use integral-tail allowances 0, 0.001 and 0.01. The reported ratio
 is mean(w)/threshold, with at most the indicated fraction of the observed
 integral strictly above the threshold. It can differ from clipped acceptance
 when overweights occur. Finite surveys do not prove a rejection envelope.
-The exported samples are **weighted proposals**.
 
 ## Outputs and validation
 
-Each experiment writes `efficiency_vs_steps.png`, the corresponding PDF, and
-`summary.json`. Each path directory contains:
+Each experiment writes only one consolidated JSON file. Use `--name` to set
+its filename without the suffix, for example:
 
-- `model.pkl`: fitted parameters, configuration and training history;
-- `summary.json`: bound, breakpoint, anchor and all survey statistics;
-- `weights_N.npz`: log weights and survey metadata for each count;
-- `samples.npz`: the first survey at the last successful certified inference
-  count (absent if the cap allows none). Physics
-  samples additionally include random numbers, cube log densities and
-  four-momenta ordered as incoming partons, Z, then gluons, each (E,px,py,pz).
+```bash
+python run_jets.py --n_jets 1 --hidden_size 128 --name wide
+```
 
-Each invocation trains and evaluates afresh, overwriting previous generated
-results in the experiment directory, including old models, surveys and plots.
-Stale scan files and outputs from previously selected paths are removed;
-unrelated files are preserved. Use a different `--out_dir` to retain a run.
+This writes **`results/wide.json`**. The directory defaults to `results` and
+can be changed with `--out_dir`. Without `--name`, jet runs use
+`z_<n_jets>j_seed<seed>.json` and toy runs use `toy_<target>_seed<seed>.json`.
+For `run_toys.py --target all --name study`, the target names are appended,
+giving `results/study_ring.json`, `results/study_gaussian.json`, and so on.
+Both paths, when requested, are included in the same file for each target.
+Format 2 contains:
+
+- `config`: output name, network width/depth, seed, selected paths, batch size, learning
+  rate, training budget and requested scan settings;
+- `target`, `n_samples`, `repeats`, `tails`, and arithmetic/JAX metadata;
+- `results`: per-path training history, Lipschitz bound, invertibility
+  breakpoint, actual scan settings, stop reason, and per-step efficiencies,
+  standard errors, individual survey statistics and certification/failure flags.
+
+This file is sufficient to recreate the efficiency plots later. No model
+checkpoints, raw weights, samples, momenta, per-path summaries or plots are
+saved automatically. The named summary is updated after each completed path.
+The optional `plot_efficiency` helper can render figures from its `title`
+and `results` fields when explicitly called during later analysis.
+
+Each invocation trains and evaluates afresh, overwriting only its named JSON
+file. Other result files, legacy output directories and notes are preserved.
+Use a different `--name` to retain another run in the same directory.
 
 Short end-to-end checks (small budgets, not performance benchmarks):
 
 ```bash
 python run_toys.py --target ring --max_updates 100 --batch_size 64 \
-  --n_samples 512 --out_dir results/toys_validation
+  --n_samples 512 --name toys_validation
 python run_jets.py --n_jets 1 --path both --max_updates 200 --batch_size 64 \
-  --n_samples 512 --out_dir results/jets_validation
+  --n_samples 512 --name jets_validation
 python -m unittest discover -s tests -v
 ```
 
 Tests cover streaming data/refresh/stopping, path derivatives, importance
 weights including zero-weight trials, strict step admission, affine-map
 densities and analytic inversion, and physics parity/conservation checks.
-Scan tests cover plateau detection, uncertainty, failed probes, and a folding
+Output tests check filename selection and that overwriting a named summary
+retains the plotting data and network configuration while preserving other
+runs and notes. Scan tests cover plateau detection, uncertainty, failed probes, and a folding
 counterexample to interpreting positive sampled Jacobians as a density proof.
 Physics parity is checked against the retained float64 references with a 0.1%
 relative tolerance and identical cut decisions on those reference points.
