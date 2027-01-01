@@ -8,13 +8,8 @@ from flax import linen as nn
 import jax.numpy as jnp
 import numpy as np
 
-from flow_cert.experiment import TAILS, plateau_reached, scan_model
+from flow_cert.experiment import scan_model
 from flow_cert.flow import InvalidResidualMap, admissible, transform
-
-
-def point(n, values=(.5, .5, .5), certified=True):
-    return {"n_steps": n, "certified": certified, "status": "ok",
-            "surveys": [{"epsilon": {str(t): v for t in TAILS}} for v in values]}
 
 
 def fixed_bound_model():
@@ -31,26 +26,6 @@ class Folded(nn.Module):
 
 
 class ScanTests(unittest.TestCase):
-    def test_flat_curve_passes_but_short_or_uncertified_windows_do_not(self):
-        points = [point(n, (.4, .5, .6)) for n in range(10, 85, 5)]
-        self.assertTrue(plateau_reached(points, 20))
-        self.assertFalse(plateau_reached(points[:-1], 20))
-        self.assertFalse(plateau_reached([point(n, certified=False) for n in range(5, 85, 5)], 20))
-        self.assertFalse(plateau_reached([point(n, (0., 0., 0.)) for n in range(10, 85, 5)], 20))
-
-    def test_small_adjacent_changes_do_not_hide_drift_over_a_doubling(self):
-        points = [point(n, (0.6-1/n,)*3) for n in range(10, 85, 5)]
-        self.assertLess(abs((.6-1/80)-(.6-1/75)), .005)
-        self.assertFalse(plateau_reached(points, 20))
-
-    def test_paired_uncertainty_and_nonmonotonic_changes_prevent_stopping(self):
-        points = [point(n) for n in range(10, 85, 5)]
-        points[-1] = point(80, (.49, .5, .51))
-        self.assertFalse(plateau_reached(points, 20))
-        points[-1] = point(80)
-        points[-3] = point(70, (.51,)*3)
-        self.assertFalse(plateau_reached(points, 20))
-
     def test_sampled_positive_jacobians_do_not_prove_a_global_density(self):
         model = Folded()
         params = {"params": {"spatial_0": {"kernel": jnp.ones((1, 1))},
@@ -71,7 +46,7 @@ class ScanTests(unittest.TestCase):
         true_q_at_zero = 1/np.sqrt(2*np.pi)+2*np.exp(-root**2/2)/(np.sqrt(2*np.pi)*abs(1-2/np.cosh(root)**2))
         self.assertGreater(true_q_at_zero, float(jnp.exp(branch_log_q[0])))
 
-    def test_scan_marks_failed_and_uncertified_points_and_stops_at_plateau(self):
+    def test_scan_marks_failed_and_uncertified_points_and_completes_flat_curve(self):
         args = SimpleNamespace(step_increment=5, max_inference_steps=None,
                                n_samples=4, batch_size=4, seed=0)
         calls = []
@@ -90,9 +65,10 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(result['bound_method'], 'liplt')
         self.assertEqual(result['spectral_product_bound'], 250.)
         self.assertIsNone(result['points'][0]['efficiency'])
-        self.assertEqual(result['scan_stop_reason'], 'efficiency_plateau')
+        self.assertEqual(result['scan_stop_reason'], 'max_inference_steps')
+        self.assertNotIn('plateau_rule', result)
         self.assertEqual(result['max_inference_steps'], 100)
-        self.assertEqual(result['points'][-1]['n_steps'], 90)
+        self.assertEqual([p['n_steps'] for p in result['points']], [1, 5, 10, 15, 18, *range(20, 101, 5)])
         self.assertTrue(all(exploratory == (n <= 17.03) for n, exploratory in calls))
         point = result['points'][1]
         self.assertFalse(point['certified'])
@@ -101,13 +77,15 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(point['efficiency']['0.001']['standard_error'], 0.)
         self.assertTrue(all(abs(s['ess_fraction']-.9) < 1e-6 for s in point['surveys']))
 
-    def test_scan_cap_is_reported_without_claiming_a_plateau(self):
-        args = SimpleNamespace(step_increment=5, max_inference_steps=30,
+    def test_explicit_scan_settings_are_exhausted_for_flat_efficiency(self):
+        args = SimpleNamespace(step_increment=5, max_inference_steps=117,
                                n_samples=4, batch_size=4, seed=0)
         with patch('flow_cert.experiment.survey', return_value=np.zeros(4)), redirect_stdout(StringIO()):
             result = scan_model(fixed_bound_model(), None, None, args, 'linear')
         self.assertEqual(result['scan_stop_reason'], 'max_inference_steps')
-        self.assertEqual(result['points'][-1]['n_steps'], 30)
+        self.assertEqual(result['max_inference_steps'], 117)
+        self.assertEqual([p['n_steps'] for p in result['points']],
+                         [1, 5, 10, 15, 18, *range(20, 116, 5), 117])
 
     def test_failed_certified_step_is_an_error(self):
         args = SimpleNamespace(step_increment=5, max_inference_steps=30,

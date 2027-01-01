@@ -77,7 +77,7 @@ numbers; fractional counts are rejected.
 | `--max_updates` | 10000 | Maximum training updates |
 | `--n_samples` | 4096 | Points per inference count and survey; three surveys |
 | `--step_increment` | automatic | Fixed increment in inference step count |
-| `--max_inference_steps` | 5 × rounded bound | Safety cap; round B up to the step increment first |
+| `--max_inference_steps` | 5 × rounded bound | Final inference count; round B up to the step increment first |
 | `--name` | target and seed | Output filename without `.json` |
 | `--out_dir` | `results` | Directory containing the named JSON files |
 
@@ -128,17 +128,9 @@ in **step count**, with the first certified count and the final cap also include
 The default cap is five times B rounded up to the increment, with at least one
 increment used when B=0. For example, B=17.03 gives A=20 and increment 5:
 round B up to 20, then cap at 100. Counts are 1, 5, 10, 15, 18, 20, 25, ...,
-100, unless the plateau test stops earlier. Override the increment with
+100. Every planned count is evaluated, with no efficiency-based early stopping.
+Override the increment with
 `--step_increment 5` or the cap with `--max_inference_steps 100`.
-
-After reaching 4A, the scan tests whether all three certified efficiency curves
-have flattened over a full doubling in N. Changes must be within both 1%
-relative and 0.5 percentage points, including a two-standard-error allowance
-on paired survey differences. Three consecutive successful checks stop the
-scan. Large uncertainty and all-zero weights prevent this stopping test from
-passing. Otherwise the scan reaches its cap. The summary records
-which condition stopped it. This is a practical plateau heuristic, not a
-guarantee of asymptotic convergence.
 
 The optional plotting helper uses a linear step-count axis fixed to 5–100.
 Probes outside this plotting window remain in the summary. A dashed segment connects the last uncertified
@@ -149,8 +141,8 @@ Jacobian expressions give **heuristic efficiency estimates**, since multiple
 preimages could contribute to the true density. Positive sampled determinants
 alone do not establish global invertibility. A failed determinant/finiteness
 check marks the entire count with a cross; no efficiency is assigned and no
-subset of passing samples is reported. Training proposals and the plateau
-test use certified counts only. Each
+subset of passing samples is reported. Training proposals use certified counts
+only. Each
 efficiency is averaged over three independent surveys; error bars are their
 standard errors for the fixed model. Latent draws are shared across paths and
 counts within a survey. Full spatial Jacobian determinants describe the
@@ -216,7 +208,7 @@ weights including zero-weight trials, strict step admission, affine-map
 densities and analytic inversion, and physics parity/conservation checks.
 Output tests check filename selection and that overwriting a named summary
 retains the plotting data and network configuration while preserving other
-runs and notes. Scan tests cover plateau detection, uncertainty, failed probes, and a folding
+runs and notes. Scan tests cover complete step schedules, failed probes, and a folding
 counterexample to interpreting positive sampled Jacobians as a density proof.
 Physics parity is checked against the retained float64 references with a 0.1%
 relative tolerance and identical cut decisions on those reference points.

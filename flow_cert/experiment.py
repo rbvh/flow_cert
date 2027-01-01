@@ -1,4 +1,4 @@
-"""Shared training, adaptive step scans and consolidated experiment summaries."""
+"""Shared training, fixed step scans and consolidated experiment summaries."""
 import argparse
 from decimal import Decimal, InvalidOperation
 import json
@@ -50,7 +50,7 @@ def add_arguments(parser, default_path):
     parser.add_argument("--max_updates", type=integer, default=10000)
     parser.add_argument("--n_samples", type=integer, default=4096, help="Samples per inference count and independent survey (three surveys); e.g. 1e6.")
     parser.add_argument("--step_increment", type=integer, help="Fixed increment in inference counts; default scales with the bound.")
-    parser.add_argument("--max_inference_steps", type=integer, help="Scan safety cap; default is 5 times the bound rounded up to the step increment.")
+    parser.add_argument("--max_inference_steps", type=integer, help="Final inference count, always included; default is 5 times the bound rounded up to the step increment.")
     parser.add_argument("--name", type=file_stem, help="Output filename without .json; default includes the target and seed.")
     parser.add_argument("--out_dir", type=Path, default=Path("results"), help="Output directory (default: results).")
 
@@ -88,36 +88,6 @@ def survey(model, params, density, n_steps, n_samples, batch_size, seed, *, allo
     return np.concatenate(weights)
 
 
-def plateau_reached(points, anchor):
-    """Finite-survey plateau heuristic, using certified points only.
-
-    Inspect a full doubling in N after reaching 4*anchor. Require all three
-    tail curves to vary by <= min(0.005 absolute, 1% relative), including a
-    two-SE allowance on paired survey differences. Large uncertainty prevents
-    stopping rather than being interpreted as evidence for a plateau.
-    """
-    valid = [p for p in points if p["certified"] and p["status"] == "ok"]
-    if len(valid) < 4 or valid[-1]["n_steps"] < 4*anchor:
-        return False
-    earlier = [i for i, p in enumerate(valid) if p["n_steps"] <= valid[-1]["n_steps"]/2]
-    if not earlier:
-        return False
-    window = valid[earlier[-1]:]
-    if len(window) < 4:
-        return False
-    for tail in TAILS:
-        values = np.array([[s["epsilon"][str(tail)] for s in p["surveys"]] for p in window])
-        means = values.mean(axis=1)
-        if np.any(means <= 0):
-            return False
-        tolerance = min(.005, .01*means[-1])
-        paired = values-values[-1]
-        upper = np.abs(paired.mean(axis=1))+2*paired.std(axis=1, ddof=1)/np.sqrt(REPEATS)
-        if np.ptp(means) > tolerance or np.max(upper) > tolerance:
-            return False
-    return True
-
-
 def scan_model(model, params, density, args, path):
     bounds = model.lipschitz_bounds(params)
     bound = bounds["liplt"]
@@ -126,11 +96,8 @@ def scan_model(model, params, density, args, path):
     result = {"path": path, "bound": bound, "minimum_steps": minimum_steps(bound),
               "bound_method": "liplt", "spectral_product_bound": bounds["spectral_product"],
               "anchor": anchor, "step_increment": increment, "max_inference_steps": counts[-1],
-              "scan_stop_reason": "max_inference_steps", "points": [],
-              "plateau_rule": {"relative": .01, "absolute": .005, "paired_se_multiplier": 2,
-                               "consecutive_checks": 3, "minimum_anchor_multiple": 4}}
+              "scan_stop_reason": "max_inference_steps", "points": []}
     print(f"{path}: B(LipLT)={bound:.5f}, B(product)={bounds['spectral_product']:.5f}, first certified N={result['minimum_steps']}, increment={increment}", flush=True)
-    flat_checks = 0
     for n_steps in counts:
         certified = admissible(bound, n_steps)
         point = {"n_steps": n_steps, "certified": certified, "status": "ok",
@@ -157,12 +124,7 @@ def scan_model(model, params, density, args, path):
         result["points"].append(point)
         kind = "certified" if certified else "UNCERTIFIED single-branch estimate"
         print(f"{path}: N={n_steps:5d}, UE(0.001)={100*aggregate['0.001']['mean']:.2f}% [{kind}]", flush=True)
-        if certified:
-            flat_checks = flat_checks+1 if plateau_reached(result["points"], anchor) else 0
-            if flat_checks >= 3:
-                result["scan_stop_reason"] = "efficiency_plateau"
-                break
-    print(f"{path}: scan stopped at N={result['points'][-1]['n_steps']} ({result['scan_stop_reason']})", flush=True)
+    print(f"{path}: scan completed at N={result['points'][-1]['n_steps']}", flush=True)
     return result
 
 

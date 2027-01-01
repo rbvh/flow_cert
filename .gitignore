@@ -5,3 +5,4 @@ __pycache__/
 build/
 results/
 paper/build/
+.DS_Store
