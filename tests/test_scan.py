@@ -9,12 +9,16 @@ import jax.numpy as jnp
 import numpy as np
 
 from flow_cert.experiment import TAILS, plateau_reached, scan_model
-from flow_cert.flow import InvalidResidualMap, admissible, lipschitz_bound, transform
+from flow_cert.flow import InvalidResidualMap, admissible, transform
 
 
 def point(n, values=(.5, .5, .5), certified=True):
     return {"n_steps": n, "certified": certified, "status": "ok",
             "surveys": [{"epsilon": {str(t): v for t in TAILS}} for v in values]}
+
+
+def fixed_bound_model():
+    return SimpleNamespace(lipschitz_bounds=lambda _: {"liplt": 17.03, "spectral_product": 250.})
 
 
 class Folded(nn.Module):
@@ -62,7 +66,7 @@ class ScanTests(unittest.TestCase):
         z = jnp.array([[-root], [root]])
         y, branch_log_q, valid = transform(model, params, z, 1)
         self.assertTrue(bool(valid))
-        self.assertFalse(admissible(lipschitz_bound(params), 1))
+        self.assertFalse(admissible(2., 1))  # The velocity's maximum slope is 2.
         np.testing.assert_allclose(y, 0., atol=5e-7)  # Distinct inputs, same output.
         true_q_at_zero = 1/np.sqrt(2*np.pi)+2*np.exp(-root**2/2)/(np.sqrt(2*np.pi)*abs(1-2/np.cosh(root)**2))
         self.assertGreater(true_q_at_zero, float(jnp.exp(branch_log_q[0])))
@@ -72,16 +76,19 @@ class ScanTests(unittest.TestCase):
                                n_samples=4, batch_size=4, seed=0)
         calls = []
 
-        def fake_survey(model, params, density, n, size, batch, seed, *, allow_uncertified):
+        def fake_survey(model, params, density, n, size, batch, seed, *, allow_uncertified, bound):
+            self.assertEqual(bound, 17.03)
             calls.append((n, allow_uncertified))
             if n == 1:
                 raise InvalidResidualMap("test failure")
             return np.log(np.array([1., 2., 1., 2.]))
 
-        with patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
-                patch('flow_cert.experiment.survey', side_effect=fake_survey), redirect_stdout(StringIO()):
-            result = scan_model(None, None, None, args, 'linear')
+        with patch('flow_cert.experiment.survey', side_effect=fake_survey), redirect_stdout(StringIO()):
+            result = scan_model(fixed_bound_model(), None, None, args, 'linear')
         self.assertEqual(result['points'][0]['status'], 'invalid_sampled_map')
+        self.assertEqual(result['bound'], 17.03)
+        self.assertEqual(result['bound_method'], 'liplt')
+        self.assertEqual(result['spectral_product_bound'], 250.)
         self.assertIsNone(result['points'][0]['efficiency'])
         self.assertEqual(result['scan_stop_reason'], 'efficiency_plateau')
         self.assertEqual(result['max_inference_steps'], 100)
@@ -97,9 +104,8 @@ class ScanTests(unittest.TestCase):
     def test_scan_cap_is_reported_without_claiming_a_plateau(self):
         args = SimpleNamespace(step_increment=5, max_inference_steps=30,
                                n_samples=4, batch_size=4, seed=0)
-        with patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
-                patch('flow_cert.experiment.survey', return_value=np.zeros(4)), redirect_stdout(StringIO()):
-            result = scan_model(None, None, None, args, 'linear')
+        with patch('flow_cert.experiment.survey', return_value=np.zeros(4)), redirect_stdout(StringIO()):
+            result = scan_model(fixed_bound_model(), None, None, args, 'linear')
         self.assertEqual(result['scan_stop_reason'], 'max_inference_steps')
         self.assertEqual(result['points'][-1]['n_steps'], 30)
 
@@ -110,7 +116,6 @@ class ScanTests(unittest.TestCase):
             if n == 18:
                 raise InvalidResidualMap("certified failure")
             return np.zeros(4)
-        with patch('flow_cert.experiment.lipschitz_bound', return_value=17.03), \
-                patch('flow_cert.experiment.survey', side_effect=fail_certified), redirect_stdout(StringIO()):
+        with patch('flow_cert.experiment.survey', side_effect=fail_certified), redirect_stdout(StringIO()):
             with self.assertRaises(InvalidResidualMap):
-                scan_model(None, None, None, args, 'linear')
+                scan_model(fixed_bound_model(), None, None, args, 'linear')

@@ -10,7 +10,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from flow_cert.flow import (
-    InvalidResidualMap, admissible, lipschitz_bound, minimum_steps,
+    InvalidResidualMap, admissible, minimum_steps,
     sample, scan_increment, step_counts,
 )
 from flow_cert.model import VelocityMLP
@@ -76,12 +76,13 @@ def importance_statistics(log_weights):
             "positive_fraction": float(np.mean(weights > 0))}
 
 
-def survey(model, params, density, n_steps, n_samples, batch_size, seed, *, allow_uncertified=False):
+def survey(model, params, density, n_steps, n_samples, batch_size, seed, *, allow_uncertified=False, bound=None):
+    bound = model.lipschitz_bounds(params)["liplt"] if bound is None else bound
     weights = []
     for start in range(0, n_samples, batch_size):
         key = jax.random.fold_in(jax.random.PRNGKey(seed), start//batch_size)
         x, log_q = sample(model, params, key, min(batch_size, n_samples-start), n_steps,
-                          allow_uncertified=allow_uncertified)
+                          allow_uncertified=allow_uncertified, bound=bound)
         log_w = density(x)-log_q
         weights.append(np.asarray(log_w))
     return np.concatenate(weights)
@@ -118,15 +119,17 @@ def plateau_reached(points, anchor):
 
 
 def scan_model(model, params, density, args, path):
-    bound = lipschitz_bound(params)
+    bounds = model.lipschitz_bounds(params)
+    bound = bounds["liplt"]
     anchor, counts = step_counts(bound, args.step_increment, args.max_inference_steps)
     increment = args.step_increment or scan_increment(anchor)
     result = {"path": path, "bound": bound, "minimum_steps": minimum_steps(bound),
+              "bound_method": "liplt", "spectral_product_bound": bounds["spectral_product"],
               "anchor": anchor, "step_increment": increment, "max_inference_steps": counts[-1],
               "scan_stop_reason": "max_inference_steps", "points": [],
               "plateau_rule": {"relative": .01, "absolute": .005, "paired_se_multiplier": 2,
                                "consecutive_checks": 3, "minimum_anchor_multiple": 4}}
-    print(f"{path}: B={bound:.5f}, first certified N={result['minimum_steps']}, increment={increment}", flush=True)
+    print(f"{path}: B(LipLT)={bound:.5f}, B(product)={bounds['spectral_product']:.5f}, first certified N={result['minimum_steps']}, increment={increment}", flush=True)
     flat_checks = 0
     for n_steps in counts:
         certified = admissible(bound, n_steps)
@@ -137,7 +140,7 @@ def scan_model(model, params, density, args, path):
             for repeat in range(REPEATS):
                 log_w = survey(model, params, density, n_steps, args.n_samples,
                                args.batch_size, args.seed+100000+repeat,
-                               allow_uncertified=not certified)
+                               allow_uncertified=not certified, bound=bound)
                 stats.append(importance_statistics(log_w))
         except InvalidResidualMap as error:
             if certified:
@@ -182,6 +185,7 @@ def run_experiment(target, args, out_file, title):
         "path", "seed", "hidden_size", "num_hidden_layers", "batch_size", "learning_rate",
         "max_updates", "step_increment", "max_inference_steps")}
     config["name"] = out_file.stem
+    config["act"] = model.act
     summary = {"format": 2, "title": title, "target": target.to_dict(), "config": config,
                "n_samples": args.n_samples, "repeats": REPEATS, "tails": list(TAILS), "results": [],
                "jax_version": jax.__version__,

@@ -8,7 +8,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from flow_cert.experiment import importance_statistics
-from flow_cert.flow import InvalidResidualMap, admissible, lipschitz_bound, minimum_steps, normal_log_prob, sample, scan_increment, step_counts, transform
+from flow_cert.flow import InvalidResidualMap, admissible, minimum_steps, normal_log_prob, sample, scan_increment, step_counts, transform
 from flow_cert.model import VelocityMLP
 from flow_cert.paths import coefficients
 from flow_cert.targets import Gaussian, TOY_NAMES, toy_target
@@ -21,6 +21,9 @@ class Affine(nn.Module):
     @nn.compact
     def __call__(self, x, t):
         return nn.Dense(self.dim, name="spatial_0", dtype=jnp.float32, param_dtype=jnp.float32)(x)
+
+    def lipschitz_bound(self, params):
+        return float(np.linalg.norm(params["params"]["spatial_0"]["kernel"], ord=2))
 
 
 class CoreTests(unittest.TestCase):
@@ -95,11 +98,11 @@ class CoreTests(unittest.TestCase):
         params = model.init(jax.random.PRNGKey(3), jnp.zeros(2), 0.)
         self.assertFalse(jax.config.x64_enabled)
         self.assertTrue(all(w.dtype == jnp.float32 for w in jax.tree.leaves(params)))
-        bound = lipschitz_bound(params)
+        bound = model.lipschitz_bound(params)
         for name in params["params"]:
             if name.startswith("time_"):
                 params["params"][name]["kernel"] *= 100
-        self.assertEqual(bound, lipschitz_bound(params))
+        self.assertEqual(bound, model.lipschitz_bound(params))
         x = jax.random.normal(jax.random.PRNGKey(4), (64, 2))
         for t in (0., .4, 1.):
             jac = jax.vmap(jax.jacfwd(lambda x: model.apply(params, x, t)))(x)
@@ -178,25 +181,27 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(info['target_evaluations'], 102*16)
         self.assertEqual(info['updates'], 101)
         self.assertEqual(info['stop_reason'], 'max_updates')
-        self.assertTrue(math.isfinite(lipschitz_bound(params)))
+        self.assertTrue(math.isfinite(model.lipschitz_bound(params)))
         self.assertTrue(all(w.dtype == jnp.float32 for w in jax.tree.leaves(params)))
 
     def test_plateau_stops_and_restores_best_window(self):
         model = VelocityMLP(hidden_size=4, num_hidden_layers=1)
         params = model.init(jax.random.PRNGKey(7), jnp.zeros(2), 0.)
         snapshots = []
-        def capture_bound(current):
+        original_bounds = VelocityMLP.lipschitz_bounds
+        def capture_bound(model, current):
             snapshots.append(jax.tree.map(np.asarray, current))
-            return lipschitz_bound(current)
+            return original_bounds(model, current)
         with patch('flow_cert.train.draw_batch', return_value=(jnp.zeros((2, 2)), jnp.zeros(2))), \
                 patch('flow_cert.train.loss', return_value=jnp.asarray(1.)), \
-                patch('flow_cert.train.lipschitz_bound', side_effect=capture_bound):
+                patch.object(VelocityMLP, 'lipschitz_bounds', autospec=True, side_effect=capture_bound):
             fitted, info = train(model, params, Gaussian(), jax.random.PRNGKey(8), batch_size=2,
                             max_updates=1000, status_fn=None)
         self.assertEqual(info['updates'], 600)
         self.assertEqual(info['best_update'], 100)
         self.assertEqual(info['stop_reason'], 'loss_plateau')
-        for best, restored in zip(jax.tree.leaves(snapshots[0]), jax.tree.leaves(fitted)):
+        # Snapshot zero is the initialized network; one is the best window.
+        for best, restored in zip(jax.tree.leaves(snapshots[1]), jax.tree.leaves(fitted)):
             np.testing.assert_array_equal(restored, best)
 
     def test_efficiency_includes_rejected_trials_and_is_scale_invariant(self):

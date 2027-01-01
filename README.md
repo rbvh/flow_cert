@@ -7,6 +7,13 @@ either linear or sine/cosine interpolation.
 The Euler sampler evaluates the MLP's analytic spatial Jacobian alongside
 the velocity, reusing hidden activations, and computes each step's log-determinant.
 
+`VelocityMLP(act="tanh")` owns the activation and its Lipschitz bounds.
+Only `tanh` is implemented; other names raise `NotImplementedError` during
+evaluation or bound computation. To add an activation, extend `_activation`
+with its function, analytic derivative and global derivative interval.
+`model.lipschitz_bounds(params)` returns both bounds, while
+`model.lipschitz_bound(params)` returns the default LipLT bound.
+
 ```bash
 python -m pip install -e .
 python run_toys.py --target ring
@@ -100,7 +107,16 @@ caused by CDF rounding are assigned zero target density without clipping.
 
 ## Inference scan
 
-The global spatial bound is the product B of spatial matrix spectral norms.
+The global spatial bound B uses LipLT: split tanh into a linear term and a
+1/2-Lipschitz remainder, then combine spectral norms of consecutive matrix
+products through the multilayer recurrence. This retains interactions between
+layers that the product of individual spectral norms discards. See
+[Fazlyab et al., Theorem 3](https://arxiv.org/abs/2310.00116).
+The command output prints both `B(LipLT)` and the old `B(product)` at
+initialization, each training check, and the final scan. Only LipLT controls
+proposal steps, scan settings, certification flags and the plotted breakpoint.
+Bounds are computed once for each frozen training proposal and once for the
+final scan, then reused across sample batches.
 For uniform Euler steps, **N > B** is the sufficient invertibility condition;
 the actual float32 step size is checked as well. No `rho` parameter is needed.
 The network and time-conditioning weights are frozen during each scan.
@@ -165,9 +181,15 @@ Format 2 contains:
 - `config`: output name, network width/depth, seed, selected paths, batch size, learning
   rate, training budget and requested scan settings;
 - `target`, `n_samples`, `repeats`, `tails`, and arithmetic/JAX metadata;
-- `results`: per-path training history, Lipschitz bound, invertibility
+- `results`: per-path training history, Lipschitz bounds, invertibility
   breakpoint, actual scan settings, stop reason, and per-step efficiencies,
   standard errors, individual survey statistics and certification/failure flags.
+
+For new runs, `bound` is the LipLT value and `bound_method` is `liplt`;
+`spectral_product_bound` retains the old bound for comparison. Training history
+also records both bounds, and `initial_bounds` records their initialized values.
+Existing summaries keep their original bounds; they cannot be recomputed without
+the trained parameters, which are not saved.
 
 This file is sufficient to recreate the efficiency plots later. No model
 checkpoints, raw weights, samples, momenta, per-path summaries or plots are
@@ -199,8 +221,8 @@ counterexample to interpreting positive sampled Jacobians as a density proof.
 Physics parity is checked against the retained float64 references with a 0.1%
 relative tolerance and identical cut decisions on those reference points.
 Bounds and determinants use ordinary float32 arithmetic without verified
-rounding guarantees. The spectral product is a sufficient upper bound;
-failure of its test does not establish that a step is noninvertible.
+rounding guarantees. Both bounds are sufficient upper bounds in exact
+arithmetic; failure of their tests does not establish that a step is noninvertible.
 
 The paper draft is [paper/main.tex](paper/main.tex). Build it with
 `make -C paper`; its source describes only the retained implementation.

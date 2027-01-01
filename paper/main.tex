@@ -158,8 +158,24 @@ For $L$ hidden layers, define $h_0(x,t)=x$ and
  \label{eq:network}
 \end{align}
 The matrices $W_\ell$ propagate the spatial input, while $A_\ell e(t)$
-enters additively at every layer. For a matrix $W$, write
-$\norm{W}_2$ for its spectral norm.
+enters additively at every layer. For vectors, $\norm{\cdot}_2$ denotes
+the Euclidean norm used in Theorem~\ref{thm:banach}. Its induced matrix
+norm is the spectral norm,
+\begin{equation}
+ \norm{W}_2:=\sup_{u\neq0}\frac{\norm{Wu}_2}{\norm{u}_2}
+ =\sigma_{\max}(W),
+ \label{eq:spectral-norm}
+\end{equation}
+where $\sigma_{\max}(W)$ is the largest singular value of $W$.
+Consequently, an affine layer $f(x)=Wx+b$ satisfies
+\begin{equation}
+ \norm{f(x)-f(y)}_2=\norm{W(x-y)}_2
+ \leq\norm{W}_2\norm{x-y}_2.
+ \label{eq:affine-lipschitz}
+\end{equation}
+Thus $\norm{W}_2$ is exactly the layer's Lipschitz constant with respect
+to Euclidean distances. Composing with $\sigma$ multiplies this bound
+by at most $L_\sigma$, leading to the network bound below.
 
 \begin{proposition}[Uniform spatial Lipschitz bound]
 \label{prop:network-bound}
@@ -194,6 +210,51 @@ spatial matrices provide a computable sufficient step condition via
 without introducing an additional factor into this spatial bound.
 Choosing $\sigma$ and $e$ continuously differentiable also ensures the
 smoothness assumed in Proposition~\ref{prop:invertibility}.
+
+\subsubsection{Tighter bounds by loop transformation}
+The product bound treats each layer's maximum amplification independently.
+The LipLT method of \citet{fazlyab2023certified} retains products of
+consecutive spatial matrices before taking their norms.
+Suppose $0\leq\alpha\leq\sigma'(s)\leq\beta$ for all $s$, and write
+\begin{equation}
+ \sigma(s)=\mu s+\psi(s),\qquad
+ \mu=\frac{\alpha+\beta}{2},\qquad
+ \rho=\frac{\beta-\alpha}{2}.
+ \label{eq:activation-split}
+\end{equation}
+Since $|\psi'(s)|\leq\rho$, the remainder is globally
+$\rho$-Lipschitz. For one hidden layer, this gives
+\begin{equation}
+ \Lip_x(v_\theta(\cdot,t))
+ \leq\mu\norm{W_1W_0}_2
+      +\rho\norm{W_1}_2\norm{W_0}_2
+ \leq\beta\norm{W_1}_2\norm{W_0}_2.
+ \label{eq:loop-bound-single}
+\end{equation}
+For the full network, let
+$z_\ell=W_\ell h_\ell+A_\ell e(t)+b_\ell$, so $z_L=v_\theta$.
+Specializing Theorem~3 of \citet{fazlyab2023certified} gives
+\begin{align}
+ m_0&=\norm{W_0}_2,\\
+ m_k&=\mu^k\norm{W_k\cdots W_0}_2
+ +\rho\sum_{j=0}^{k-1}\mu^{k-1-j}
+       \norm{W_k\cdots W_{j+1}}_2\,m_j,
+ &&k=1,\ldots,L.
+ \label{eq:loop-bound-recursion}
+\end{align}
+Here $m_k$ bounds the spatial Lipschitz constant of $z_k$, and
+\begin{equation}
+ \sup_{t\in[0,1]}\Lip_x(v_\theta(\cdot,t))
+ \leq B_\theta^{\mathrm{LT}}:=m_L
+ \leq\beta^L\prod_{\ell=0}^{L}\norm{W_\ell}_2.
+ \label{eq:loop-bound}
+\end{equation}
+The recurrence follows by expanding the linear terms in
+\eqref{eq:activation-split} before applying triangle inequalities.
+The time-dependent additive terms cancel in input differences, so the
+bound remains uniform in time. For $\tanh$, $\mu=\rho=1/2$;
+improvements can compound across hidden layers. The resulting bound
+can replace $B_\theta$ in \eqref{eq:step-condition}.
 
 \section{Results}
 

@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 
-from flow_cert.flow import normal_log_prob, sample, lipschitz_bound, step_anchor
+from flow_cert.flow import normal_log_prob, sample, step_anchor
 from flow_cert.paths import coefficients
 
 
@@ -24,8 +24,8 @@ def draw_batch(model, proposal, target, rng, n):
         x = jax.random.normal(rng, (n, model.dim), dtype=jnp.float32)
         log_q = normal_log_prob(x)
     else:
-        params, n_steps = proposal
-        x, log_q = sample(model, params, rng, n, n_steps)
+        params, n_steps, bound = proposal
+        x, log_q = sample(model, params, rng, n, n_steps, bound=bound)
     log_weights = target(x)-log_q
     values = np.asarray(log_weights)
     if np.isnan(values).any() or np.isposinf(values).any():
@@ -49,6 +49,9 @@ def train(model, params, target, rng, path="linear", batch_size=512,
     optimizer = optax.adamw(learning_rate, weight_decay=1e-4)
     state = optimizer.init(params)
     started = time.perf_counter()
+    initial_bounds = model.lipschitz_bounds(params)
+    if status_fn is not None:
+        status_fn(f"Initial | B(LipLT) {initial_bounds['liplt']:.3f} | B(product) {initial_bounds['spectral_product']:.3f}")
     n_evaluations = 0
     for _ in range(100):
         rng, key = jax.random.split(rng)
@@ -89,9 +92,11 @@ def train(model, params, target, rng, path="linear", batch_size=512,
         if step % 100 and step != max_updates:
             continue
         mean_loss = float(np.mean(window_loss))
-        bound = lipschitz_bound(params)
+        bounds = model.lipschitz_bounds(params)
+        bound = bounds["liplt"]
         n_steps = step_anchor(bound)
         history.append({"update": step, "loss": mean_loss, "bound": bound,
+                        "spectral_product_bound": bounds["spectral_product"],
                         "proposal_steps": n_steps, "positive_targets": window_positive})
         if window_positive:
             if mean_loss < best_loss:
@@ -101,14 +106,15 @@ def train(model, params, target, rng, path="linear", batch_size=512,
             else:
                 stale += 1
         if status_fn is not None:
-            status_fn(f"Update {step:6d} | loss {mean_loss:.6g} | B {bound:.3f} | proposal steps {n_steps}")
+            status_fn(f"Update {step:6d} | loss {mean_loss:.6g} | B(LipLT) {bound:.3f} | B(product) {bounds['spectral_product']:.3f} | proposal steps {n_steps}")
         if stale >= 5:
             stop_reason = "loss_plateau"
             break
-        proposal = (params, n_steps)
+        proposal = (params, n_steps, bound)
         window_loss, window_positive = [], 0
     if not best_update:
         raise RuntimeError("No usable weighted training window.")
     return best_params, {"history": history, "updates": step, "best_update": best_update,
+                         "initial_bounds": initial_bounds,
                          "stop_reason": stop_reason, "target_evaluations": n_evaluations,
                          "log_weight_scale": log_scale, "seconds": time.perf_counter()-started}

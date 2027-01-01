@@ -94,11 +94,16 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(summary["format"], 2)
                 self.assertEqual(summary["config"]["name"], "comparison")
                 self.assertEqual(summary["config"]["hidden_size"], 4)
+                self.assertEqual(summary["config"]["act"], "tanh")
                 self.assertEqual(summary["config"]["num_hidden_layers"], 1)
                 self.assertEqual(summary["config"]["path"], "both")
                 self.assertEqual([r["path"] for r in summary["results"]], ["linear", "sincos"])
                 self.assertEqual(summary["tails"], [0., .001, .01])
                 for result in summary["results"]:
+                    self.assertEqual(result["bound_method"], "liplt")
+                    self.assertLessEqual(result["bound"], result["spectral_product_bound"])
+                    self.assertIn("initial_bounds", result["training"])
+                    self.assertIn("spectral_product_bound", result["training"]["history"][0])
                     certified = [p for p in result["points"] if p["certified"]]
                     self.assertTrue(certified)
                     self.assertIn("minimum_steps", result)

@@ -11,19 +11,6 @@ def normal_log_prob(x):
     return -.5*(jnp.sum(x*x, axis=-1)+x.shape[-1]*jnp.log(2*jnp.pi))
 
 
-def lipschitz_bound(params):
-    """Product of spatial spectral norms; float32 SVD, without verified rounding."""
-    layers = params["params"]
-    weights = [layers[f"spatial_{i}"]["kernel"] for i in range(sum(k.startswith("spatial_") for k in layers))]
-    if not weights or any(np.asarray(w).dtype != np.float32 or not np.isfinite(w).all() for w in jax.tree.leaves(params)):
-        raise ValueError("Need finite float32 model parameters.")
-    norms = np.array([np.linalg.norm(w, ord=2) for w in weights], dtype=np.float32)
-    bound = float(np.prod(norms, dtype=np.float32))
-    if not math.isfinite(bound):
-        raise ValueError("Nonfinite Lipschitz bound.")
-    return bound
-
-
 def admissible(bound, n_steps):
     if not math.isfinite(bound) or bound < 0 or not isinstance(n_steps, int) or n_steps < 1:
         return False
@@ -100,14 +87,17 @@ class InvalidResidualMap(RuntimeError):
     """A sampled residual update failed its sign/finiteness checks."""
 
 
-def sample(model, params, rng, n, n_steps, *, allow_uncertified=False):
+def sample(model, params, rng, n, n_steps, *, allow_uncertified=False, bound=None):
     """Forward samples and determinant expressions.
 
     With allow_uncertified=True, the returned expression is only a single-
     branch heuristic: positive sampled determinants do not prove injectivity.
     Training always uses the certified default.
+    A precomputed bound must correspond to the same frozen parameters.
     """
-    bound = lipschitz_bound(params)
+    bound = model.lipschitz_bound(params) if bound is None else bound
+    if not math.isfinite(bound) or bound < 0:
+        raise ValueError("Need a finite nonnegative Lipschitz bound.")
     if not isinstance(n_steps, int) or n_steps < 1:
         raise ValueError("Step count must be a positive integer.")
     if not allow_uncertified and not admissible(bound, n_steps):
