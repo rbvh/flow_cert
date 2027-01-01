@@ -1,13 +1,13 @@
 # Fdb version 4
-["bibtex main"] 1798803809.81918 "main.aux" "main.bbl" "main" 1798803810.95062 0
+["bibtex main"] 1798803809.81918 "main.aux" "main.bbl" "main" 1798841919.59847 0
   "./references.bib" 1798803104.50372 2137 acce524b3e236a3c62b832cf447ab53c ""
   "/usr/local/texlive/2024/texmf-dist/bibtex/bst/natbib/plainnat.bst" 1233624470 26816 ffe5423d2019860bad9f54bc402fac15 ""
-  "main.aux" 1798803810.63031 4977 9c7b23c77c31f16a5b82802ddf4df9ac "pdflatex"
+  "main.aux" 1798841919.26171 4977 9c7b23c77c31f16a5b82802ddf4df9ac "pdflatex"
   (generated)
   "main.bbl"
   "main.blg"
   (rewritten before read)
-["pdflatex"] 1798803809.94882 "main.tex" "main.pdf" "main" 1798803810.9508 0
+["pdflatex"] 1798841918.63104 "main.tex" "main.pdf" "main" 1798841919.59863 0
   "/usr/local/texlive/2024/texmf-dist/fonts/enc/dvips/cm-super/cm-super-t1.enc" 1136849721 2971 def0b6c1f0b107b3b936def894055589 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/local/texlive/2024/texmf-dist/fonts/tfm/jknappen/ec/ecbx1095.tfm" 1136768653 3584 21b378cca2e40816b0e6d74a4dc98f04 ""
@@ -122,14 +122,14 @@
   "/usr/local/texlive/2024/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1730128717.24358 5467645 128b85b7cde5f5edc5cb7f1dd7ff8736 ""
   "/usr/local/texlive/2024/texmf-var/web2c/pdftex/pdflatex.fmt" 1730128646 8221430 ef494c13f538aed00567af385f1ea645 ""
   "/usr/local/texlive/2024/texmf.cnf" 1710266656 577 e590dabc9e28c5b61546e15f63eebcdf ""
-  "figures/z_0j_efficiency_vs_steps.pdf" 1796768639.11274 27986 7913af629a0b5cec2705ca41fd79142b ""
-  "figures/z_1j_efficiency_vs_steps.pdf" 1796768639.42015 28049 0422d18f5b8581fb7de0d17a31a0860e ""
-  "figures/z_2j_efficiency_vs_steps.pdf" 1796768639.68226 27780 791aca2832211726a129fb8c968de156 ""
-  "figures/z_3j_efficiency_vs_steps.pdf" 1796768639.93763 27262 ca912de8269ffa05f10d9f959883fbeb ""
-  "figures/z_4j_efficiency_vs_steps.pdf" 1796768640.20452 27694 3a506d84e1509204705234e0565bbed6 ""
-  "main.aux" 1798803810.63031 4977 9c7b23c77c31f16a5b82802ddf4df9ac "pdflatex"
+  "figures/z_0j_efficiency_vs_steps.pdf" 1798841884.05667 42132 b385fd498ad7ee271025bae8082d5851 ""
+  "figures/z_1j_efficiency_vs_steps.pdf" 1798841884.35454 40981 73d2d5570ecb436a9c6e8fba054ca141 ""
+  "figures/z_2j_efficiency_vs_steps.pdf" 1798841884.65668 42335 8bd3e8a7a10d70d71b28cc4f3a59a365 ""
+  "figures/z_3j_efficiency_vs_steps.pdf" 1798841884.95153 41781 14c0bb43950843c9ec5dd43cb795cb50 ""
+  "figures/z_4j_efficiency_vs_steps.pdf" 1798841885.23828 41808 536cc066d22d95323727a1fce50947a6 ""
+  "main.aux" 1798841919.26171 4977 9c7b23c77c31f16a5b82802ddf4df9ac "pdflatex"
   "main.bbl" 1798803809.94631 2398 fe1d90801db2cd3f2e2286b37ed6fead "bibtex main"
-  "main.out" 1798803810.63132 2613 34c5ca965187c6d510eb9fe999442fae "pdflatex"
+  "main.out" 1798841919.26226 2613 34c5ca965187c6d510eb9fe999442fae "pdflatex"
   "main.tex" 1798803791.83011 19592 6d3cb66974d7a42931e9298fcd3058fd ""
   (generated)
   "main.aux"

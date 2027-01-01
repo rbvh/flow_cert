@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.10.28)  1 JAN 2027 12:43
+This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2024) (preloaded format=pdflatex 2024.10.28)  1 JAN 2027 23:18
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -488,7 +488,7 @@ ne 268.
 (pdftex.def)             Requested size: 443.863pt x 136.57336pt.
  [4 <./figures/z_0j_efficiency_vs_steps.pdf> <./figures/z_1j_efficiency_vs_step
 s.pdf> <./figures/z_2j_efficiency_vs_steps.pdf>]
-<figures/z_4j_efficiency_vs_steps.pdf, id=357, 939.51pt x 289.08pt>
+<figures/z_4j_efficiency_vs_steps.pdf, id=442, 939.51pt x 289.08pt>
 File: figures/z_4j_efficiency_vs_steps.pdf Graphic file (type pdf)
 <use figures/z_4j_efficiency_vs_steps.pdf>
 Package pdftex.def Info: figures/z_4j_efficiency_vs_steps.pdf  used on input li
@@ -538,9 +538,9 @@ live/2024/texmf-dist/fonts/type1/public/cm-super/sfrm1095.pfb></usr/local/texli
 ve/2024/texmf-dist/fonts/type1/public/cm-super/sfrm1728.pfb></usr/local/texlive
 /2024/texmf-dist/fonts/type1/public/cm-super/sfti1095.pfb></usr/local/texlive/2
 024/texmf-dist/fonts/type1/public/cm-super/sftt1095.pfb>
-Output written on main.pdf (8 pages, 420718 bytes).
+Output written on main.pdf (8 pages, 486800 bytes).
 PDF statistics:
- 641 PDF objects out of 1000 (max. 8388607)
+ 781 PDF objects out of 1000 (max. 8388607)
  265 compressed objects within 3 object streams
  66 named destinations out of 1000 (max. 500000)
  33402 words of extra memory for PDF output out of 35830 (max. 10000000)

@@ -165,49 +165,47 @@ def run_experiment(target, args, out_file, title):
 
 
 def plot_efficiency(out_dir, title, results):
-    """Optional rendering of saved summaries; experiment runs do not call this."""
+    """Render saved curves; optional labels distinguish network configurations."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.ticker import NullLocator, PercentFormatter, StrMethodFormatter
 
     fig, axes = plt.subplots(1, 3, figsize=(13, 4))
-    left, right = 5, 100
-    ticks = [5, 20, 40, 60, 80, 100]
+    left, right = 5, 150
+    ticks = [5, 25, 50, 75, 100, 125, 150]
     for ax, tail in zip(axes, TAILS):
         for i, result in enumerate(results):
             color = f"C{i}"
+            label = result.get("label", result["path"])
             visible = sorted([p for p in result["points"] if left <= p["n_steps"] <= right],
                              key=lambda p: p["n_steps"])
-            groups = {certified: [p for p in visible if p.get("status", "ok") == "ok"
-                                 and p.get("certified", admissible(result["bound"], p["n_steps"])) == certified]
+            valid = [p for p in visible if p.get("status", "ok") == "ok"]
+            if valid:
+                ax.errorbar([p["n_steps"] for p in valid],
+                            [p["efficiency"][str(tail)]["mean"] for p in valid],
+                            yerr=[p["efficiency"][str(tail)]["standard_error"] for p in valid],
+                            linestyle="none", capsize=2, linewidth=1.3, color=color)
+            groups = {certified: [p for p in valid
+                                 if p.get("certified", admissible(result["bound"], p["n_steps"])) == certified]
                       for certified in (False, True)}
             for certified, points in groups.items():
                 if points:
-                    x = [p["n_steps"] for p in points]
-                    y = [p["efficiency"][str(tail)]["mean"] for p in points]
-                    error = [p["efficiency"][str(tail)]["standard_error"] for p in points]
-                    label = f"{result['path']}, B={result['bound']:.1f}" if certified else f"{result['path']}: uncertified estimate"
-                    if certified and len(points) > 20:
-                        y, error = np.asarray(y), np.asarray(error)
-                        ax.fill_between(x, y-error, y+error, color=color, alpha=.16)
-                        ax.plot(x, y, color=color, marker="o", markersize=3, label=label)
-                    else:
-                        ax.errorbar(x, y, yerr=error, marker="o", capsize=3, color=color,
-                                    markerfacecolor=color if certified else "white",
-                                    linestyle="-" if certified else "--", label=label)
+                    ax.plot([p["n_steps"] for p in points],
+                            [p["efficiency"][str(tail)]["mean"] for p in points],
+                            linestyle="-" if certified else "--",
+                            marker="o" if certified else "x", markersize=4.5, color=color,
+                            markerfacecolor=color, linewidth=1.3, zorder=3,
+                            label=label if certified or not groups[True] else "_nolegend_")
             if groups[False] and groups[True]:
                 bridge = (groups[False][-1], groups[True][0])
                 ax.plot([p["n_steps"] for p in bridge],
                         [p["efficiency"][str(tail)]["mean"] for p in bridge],
-                        color=color, linestyle="--")
+                        color=color, linestyle="--", linewidth=1.3)
             failed = [p["n_steps"] for p in visible if p.get("status", "ok") != "ok"]
             if failed:
                 ax.scatter(failed, [.025]*len(failed), marker="x", color=color,
-                           transform=ax.get_xaxis_transform(), label=f"{result['path']}: failed check")
-            if result["bound"] > left:
-                ax.axvspan(left, result["bound"], color=color, alpha=.07)
-                ax.axvline(result["bound"], color=color, ls="--", lw=1)
+                           transform=ax.get_xaxis_transform(), label=f"{label}: failed check")
         ax.set(xscale="linear", xlim=(left, right), xlabel="Inference steps N", ylabel="Unweighting efficiency",
                title=f"Integral-tail allowance {tail:g}")
         ax.set_xticks(ticks)
@@ -218,7 +216,7 @@ def plot_efficiency(out_dir, title, results):
         ax.yaxis.set_major_formatter(PercentFormatter(1.))
         ax.grid(alpha=.2)
     axes[0].legend(fontsize=8)
-    fig.suptitle(f"{title}\nDashed vertical: N=B | shaded/hollow: uncertified estimates | errors: survey SE", fontsize=10)
+    fig.suptitle(f"{title}\nCrosses/dashed: uncertified estimates | circles/solid: certified | errors: survey SE", fontsize=10)
     fig.tight_layout()
     fig.savefig(out_dir/"efficiency_vs_steps.png", dpi=180)
     fig.savefig(out_dir/"efficiency_vs_steps.pdf")

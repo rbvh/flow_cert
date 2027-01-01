@@ -114,7 +114,7 @@ layers that the product of individual spectral norms discards. See
 [Fazlyab et al., Theorem 3](https://arxiv.org/abs/2310.00116).
 The command output prints both `B(LipLT)` and the old `B(product)` at
 initialization, each training check, and the final scan. Only LipLT controls
-proposal steps, scan settings, certification flags and the plotted breakpoint.
+proposal steps, scan settings, certification flags and the plotted markers.
 Bounds are computed once for each frozen training proposal and once for the
 final scan, then reused across sample batches.
 For uniform Euler steps, **N > B** is the sufficient invertibility condition;
@@ -132,15 +132,16 @@ round B up to 20, then cap at 100. Counts are 1, 5, 10, 15, 18, 20, 25, ...,
 Override the increment with
 `--step_increment 5` or the cap with `--max_inference_steps 100`.
 
-The optional plotting helper uses a linear step-count axis fixed to 5–100.
-Probes outside this plotting window remain in the summary. A dashed segment connects the last uncertified
-estimate to the first certified point.
-Plots shade the uncertified region and mark N=B with dashed lines. Below-cutoff
-points have hollow markers and dashed connecting lines: their single-branch
+The optional plotting helper uses a linear step-count axis fixed to 5–150.
+Probes outside this plotting window remain in the summary. Each path or network
+configuration has its own color. Certified points use filled circles and solid
+lines; below-cutoff points use crosses and dashed lines. A dashed segment
+connects the last uncertified point to the first certified point. There are no
+shaded regions or vertical cutoff lines. Below-cutoff single-branch
 Jacobian expressions give **heuristic efficiency estimates**, since multiple
 preimages could contribute to the true density. Positive sampled determinants
 alone do not establish global invertibility. A failed determinant/finiteness
-check marks the entire count with a cross; no efficiency is assigned and no
+check marks the entire count with a cross at the bottom of the axis; no efficiency is assigned and no
 subset of passing samples is reported. Training proposals use certified counts
 only. Each
 efficiency is averaged over three independent surveys; error bars are their
